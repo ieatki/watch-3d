@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exploded chronograph</title>
+<meta name="claude:search" content="An interactive 3D chronograph wristwatch in the style of a classic racing chronograph, with a tachymeter bezel and three subdials. Drag to turn the watch, scroll to explode it into its parts, and click the pushers, crown, rotor or any other part to work it and read what it does. It keeps live local time, runs a working stopwatch, and offers three dial and metal looks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet and precise, a watchmaker's bench at night
+   IDEA: a studio turntable with the watch's parts lifted into the air
+   PICTURE: the watch itself, lit in 3D, filling the stage
+   COLOUR and TYPE: graphite, steel white, one signal red; Jost throughout
+   LAYOUT: full-bleed stage, slim control rail at right, part card at bottom left */
+:root{color-scheme:dark;--ink:#eceae4;--mute:#a3a29c;--line:rgba(255,255,255,.12);--card:rgba(18,19,22,.8);--accent:#e0463a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(110% 90% at 38% 42%,#2a2d33 0%,#131418 52%,#07080a 100%);color:var(--ink);font:16px/1.5 Jost,"Helvetica Neue",Arial,sans-serif;overflow:hidden;transition:background .6s}
+body.lume{background:radial-gradient(110% 90% at 38% 42%,#0b1214 0%,#040506 60%,#000 100%)}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#scene.hot{cursor:pointer}#scene.dragging{cursor:grabbing}
+.brand{position:fixed;left:24px;top:20px;max-width:380px;pointer-events:none}
+.brand h1{margin:0;font-weight:400;font-size:clamp(28px,3.4vw,42px);line-height:1.05;text-wrap:balance}
+.brand p{margin:8px 0 0;color:var(--mute);font-size:15px}
+#panel{position:fixed;right:16px;top:16px;bottom:16px;width:300px;background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:18px;overflow:auto;display:flex;flex-direction:column;gap:20px}
+#panel h2{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--mute)}
+.clock{font-size:15px;color:var(--mute)}.clock b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+.readout{font-size:36px;font-weight:300;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.tachy{font-size:14px;color:var(--mute);margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{font:inherit;font-size:15px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.12)}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#startBtn{background:var(--accent);border-color:transparent;color:#fff}
+#startBtn[aria-pressed=true]{background:#fff;color:#111}
+#lumeBtn[aria-pressed=true]{background:#1d3b33;border-color:#5fe0b0;color:#c6ffe8}
+.variants{display:grid;gap:8px}
+.variant{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 12px}
+.variant[aria-pressed=true]{border-color:#fff;background:rgba(255,255,255,.12)}
+.sw{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 50%,var(--b) 0 22%,transparent 23%),radial-gradient(circle at 68% 50%,var(--b) 0 22%,transparent 23%),var(--a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+label.range{display:block;font-size:14px;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0 6px}
+.keys{font-size:13px;color:var(--mute);line-height:1.6;margin:0;padding:0;list-style:none}
+#info{position:fixed;left:24px;bottom:24px;width:min(400px,calc(100vw - 380px));background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px 18px 18px}
+#info h3{margin:0 36px 6px 0;font-size:22px;font-weight:500;line-height:1.15}
+#info p{margin:0;font-size:15px;color:#d6d4cd}
+#info .try{margin-top:10px;color:#fff;font-size:15px}
+#info .live{margin-top:8px;color:var(--accent);font-size:15px;font-variant-numeric:tabular-nums}
+#info .live:empty{display:none}
+#infoClose{position:absolute;right:8px;top:8px;min-height:36px;width:36px;padding:0;border-radius:50%}
+.hint{position:fixed;left:24px;bottom:24px;font-size:14px;color:var(--mute);pointer-events:none;max-width:calc(100vw - 380px)}
+#info:not([hidden])~.hint{display:none}
+#tip{position:fixed;left:0;top:0;pointer-events:none;background:#fff;color:#111;font-size:13px;padding:4px 9px;border-radius:8px;opacity:0;transition:opacity .12s;white-space:nowrap}
+#tip.show{opacity:1}
+#toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-10px);background:#fff;color:#111;font-size:15px;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:min(520px,90vw);text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#loading[hidden]{display:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute);font-size:17px}
+@media(max-width:900px){
+  .brand{left:16px;top:12px;max-width:calc(100vw - 32px)}
+  .brand p{display:none}
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:36vh;gap:14px;padding:14px}
+  #info{left:8px;right:8px;width:auto;bottom:calc(36vh + 16px);padding:12px 14px}
+  #info h3{font-size:18px}#info p,#info .try{font-size:14px}
+  .hint{display:none}
+  .readout{font-size:30px}
+  .keys{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D chronograph watch. Drag to rotate, scroll to explode, click a part to use it."></canvas>
+<div id="loading">Machining parts…</div>
+
+<header class="brand">
+  <h1>Exploded chronograph</h1>
+  <p>A working 40 mm racing chronograph. Every hand, wheel and lever moves as it does in the real watch.</p>
+</header>
+
+<aside id="panel" aria-label="Controls">
+  <section>
+    <h2>Chronograph</h2>
+    <div class="readout" id="chrono">00:00:00.0</div>
+    <div class="tachy" id="tachy">Start the chronograph</div>
+    <div class="row">
+      <button id="startBtn" aria-pressed="false">Start</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+  </section>
+  <section>
+    <h2>Look</h2>
+    <div class="variants" id="variants"></div>
+    <p class="note" id="variantNote"></p>
+  </section>
+  <section>
+    <label class="range">Explode <input id="explode" type="range" min="0" max="100" value="0"></label>
+    <label class="range">Zoom <input id="zoom" type="range" min="0" max="100" value="55"></label>
+    <div class="row">
+      <button id="lumeBtn" aria-pressed="false">Lume</button>
+      <button id="viewBtn">Reset view</button>
+    </div>
+  </section>
+  <section>
+    <p class="clock">Local time <b id="clock">–</b></p>
+    <ul class="keys">
+      <li>Space starts and stops, R resets</li>
+      <li>E explodes, arrow keys rotate</li>
+      <li>Ctrl + scroll zooms, pinch explodes on touch</li>
+    </ul>
+  </section>
+</aside>
+
+<div id="info" hidden aria-live="polite">
+  <button id="infoClose" aria-label="Close">✕</button>
+  <h3 id="infoName"></h3>
+  <p id="infoDesc"></p>
+  <p class="try" id="infoTry" hidden></p>
+  <p class="live" id="infoLive"></p>
+</div>
+<p class="hint">Drag to rotate. Scroll to explode. Click any part, the pushers included.</p>
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

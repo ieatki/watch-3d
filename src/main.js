@@ -1,0 +1,426 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildWatch, poseWatch } from './watch.js';
+import { VARIANTS, PARTS } from './parts.js';
+
+const TAU = Math.PI * 2;
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+
+// ---------- Renderer, scene, lights ----------
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(60, 90, 120);
+const rim = new THREE.DirectionalLight(0xbfd4ff, 0.9);
+rim.position.set(-90, 30, -80);
+const fill = new THREE.HemisphereLight(0xffffff, 0x202024, 0.35);
+scene.add(key, rim, fill);
+
+const pivot = new THREE.Group();
+scene.add(pivot);
+const HOME = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32, 0.5, 0.06, 'XYZ'));
+pivot.quaternion.copy(HOME);
+const EXPLODED = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.88, 0.05, 'XYZ'));
+let autoPose = true;
+
+// ---------- State ----------
+let watch = null;
+let variantId = VARIANTS[store.get('watch.variant', 'panda')] ? store.get('watch.variant', 'panda') : 'panda';
+let explode = 0, explodeT = 0, zoom = 1, zoomT = 1;
+let lume = false;
+const chrono = { running: false, start: 0, acc: 0, fly: null };
+const anim = { colA: 0, colT: 0, hammer: 0, opPulse: 0, pressTop: 0, pressBot: 0, crownOut: 0, crownT: 0, crownSpin: 0, hackAt: 0 };
+const rotor = { a: Math.PI, w: 0 };
+let ratchetA = 0;
+let selected = null;
+
+// ---------- Build / swap variants ----------
+const hiCache = new Map();
+function hiMat(base) {
+  let h = hiCache.get(base);
+  if (!h) {
+    h = base.clone();
+    h.emissive = new THREE.Color(0x3a7bff);
+    h.emissiveIntensity = 0.45;
+    hiCache.set(base, h);
+  }
+  return h;
+}
+function paintSelection() {
+  if (!watch) return;
+  for (const m of watch.pick) m.material = m.userData.part === selected ? hiMat(m.userData.base) : m.userData.base;
+}
+
+function setVariant(id) {
+  variantId = id;
+  store.set('watch.variant', id);
+  if (watch) {
+    pivot.remove(watch.root);
+    watch.dispose();
+  }
+  for (const m of hiCache.values()) m.dispose();
+  hiCache.clear();
+  watch = buildWatch(VARIANTS[id]);
+  pivot.add(watch.root);
+  watch.setLume(lume);
+  paintSelection();
+  document.querySelectorAll('.variant').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  $('variantNote').textContent = VARIANTS[id].note;
+}
+
+// ---------- Chronograph ----------
+function elapsed(now = performance.now()) {
+  return chrono.acc + (chrono.running ? (now - chrono.start) / 1000 : 0);
+}
+function chronoAngles(el) {
+  return {
+    sec: ((Math.floor(el * 8) / 8) % 60) / 60 * TAU,
+    min: (Math.floor(el / 60) % 30) / 30 * TAU,
+    hour: ((el / 3600) % 12) / 12 * TAU,
+  };
+}
+function startStop() {
+  const n = performance.now();
+  if (chrono.running) { chrono.acc = elapsed(n); chrono.running = false; }
+  else { chrono.fly = null; chrono.start = n; chrono.running = true; }
+  anim.colT += TAU / 7;
+  anim.opPulse = 1;
+  anim.pressTop = 1;
+  updateChronoUI();
+}
+function reset() {
+  anim.pressBot = 1;
+  if (chrono.running) { flash('Stop the chronograph first. Like the real watch, reset only works when stopped.'); return; }
+  if (chrono.acc === 0) return;
+  chrono.fly = { from: chronoAngles(chrono.acc), t0: performance.now() };
+  chrono.acc = 0;
+  anim.hammer = 1;
+  updateChronoUI();
+}
+function toggleCrown() {
+  anim.crownT = anim.crownT ? 0 : 1;
+  if (anim.crownT) anim.hackAt = Date.now();
+  flash(anim.crownT ? 'Crown pulled out: the balance stops and the seconds hold still.' : 'Crown screwed home: the watch restarts on live time.');
+}
+function updateChronoUI() {
+  $('startBtn').textContent = chrono.running ? 'Stop' : 'Start';
+  $('startBtn').setAttribute('aria-pressed', String(chrono.running));
+}
+
+let flashTimer = 0;
+function flash(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ---------- Info card ----------
+function select(part) {
+  selected = part;
+  paintSelection();
+  const card = $('info');
+  if (!part) { card.hidden = true; return; }
+  const p = PARTS[part];
+  card.hidden = false;
+  $('infoName').textContent = p.name;
+  $('infoDesc').textContent = p.desc;
+  $('infoTry').textContent = p.try || '';
+  $('infoTry').hidden = !p.try;
+}
+
+function act(part) {
+  if (part === 'pusherTop' || part === 'columnWheel' || part === 'operatingLever') startStop();
+  else if (part === 'pusherBottom' || part === 'resetHammers') reset();
+  else if (part === 'crown') toggleCrown();
+  else if (part === 'rotor') rotor.w += (Math.random() < 0.5 ? -1 : 1) * 14;
+}
+
+// ---------- Picking ----------
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function pickAt(x, y) {
+  if (!watch) return null;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(watch.pick, false);
+  for (let i = 0; i < hits.length; i++) {
+    const part = hits[i].object.userData.part;
+    if (part === 'crystal' && explode < 0.4 && i < hits.length - 1) continue;
+    return part;
+  }
+  return null;
+}
+
+// ---------- Input: drag to rotate, wheel to explode, pinch to explode ----------
+const pointers = new Map();
+let drag = null, vel = { x: 0, y: 0 }, pinchD = 0, hoverXY = null;
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+function rotateBy(dx, dy) {
+  autoPose = false;
+  q.setFromAxisAngle(AY, dx * 0.006); pivot.quaternion.premultiply(q);
+  q.setFromAxisAngle(AX, dy * 0.006); pivot.quaternion.premultiply(q);
+}
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() };
+  else { drag = null; const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
+  vel = { x: 0, y: 0 };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    setExplode(explodeT + (d - pinchD) * 0.004);
+    pinchD = d;
+    return;
+  }
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) canvas.classList.add('dragging');
+    rotateBy(dx, dy);
+    autoPose = false;
+    vel = { x: dx, y: dy };
+    hideTip();
+  } else if (e.pointerType === 'mouse') hoverXY = { x: e.clientX, y: e.clientY };
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (drag && e.type === 'pointerup') {
+    const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
+    if (moved < 5 && performance.now() - drag.t < 600) {
+      vel = { x: 0, y: 0 };
+      const part = pickAt(e.clientX, e.clientY);
+      select(part);
+      if (part) act(part);
+    }
+  }
+  drag = null;
+  canvas.classList.remove('dragging');
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { hoverXY = null; hideTip(); });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+  if (e.ctrlKey) setZoom(zoomT * Math.exp(dy * 0.01));
+  else setExplode(explodeT + dy * 0.0012);
+}, { passive: false });
+
+function setExplode(x) {
+  explodeT = clamp(x, 0, 1);
+  $('explode').value = String(Math.round(explodeT * 100));
+}
+function setZoom(z) {
+  zoomT = clamp(z, 0.5, 1.6);
+  $("zoom").value = String(Math.round((1.6 - zoomT) / 1.1 * 100));
+}
+
+// Hover tooltip.
+const tip = $('tip');
+function hideTip() { tip.classList.remove('show'); canvas.classList.remove('hot'); }
+function hover() {
+  if (!hoverXY || drag) return;
+  const part = pickAt(hoverXY.x, hoverXY.y);
+  if (!part) { hideTip(); return; }
+  tip.textContent = PARTS[part].name;
+  tip.style.transform = `translate(${hoverXY.x + 14}px, ${hoverXY.y + 14}px)`;
+  tip.classList.add('show');
+  canvas.classList.add('hot');
+}
+
+// ---------- Panel controls ----------
+const vb = $('variants');
+vb.innerHTML = Object.values(VARIANTS).map((v) => `
+  <button class="variant" data-id="${v.id}" aria-pressed="false">
+    <span class="sw" style="--a:${v.swatch[0]};--b:${v.swatch[1]}"></span>
+    <span>${v.name}</span>
+  </button>`).join('');
+vb.addEventListener('click', (e) => {
+  const b = e.target.closest('.variant');
+  if (b && b.dataset.id !== variantId) setVariant(b.dataset.id);
+});
+$('startBtn').addEventListener('click', () => { startStop(); select('pusherTop'); });
+$('resetBtn').addEventListener('click', () => { reset(); select('pusherBottom'); });
+$('explode').addEventListener('input', (e) => { explodeT = Number(e.target.value) / 100; });
+$('zoom').addEventListener('input', (e) => { zoomT = 1.6 - (Number(e.target.value) / 100) * 1.1; });
+$('lumeBtn').addEventListener('click', () => {
+  lume = !lume;
+  $('lumeBtn').setAttribute('aria-pressed', String(lume));
+  document.body.classList.toggle('lume', lume);
+  watch.setLume(lume);
+  const k = lume ? 0.06 : 1;
+  key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k;
+});
+$('viewBtn').addEventListener('click', () => { autoPose = true; pivot.quaternion.copy(HOME); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); });
+$('infoClose').addEventListener('click', () => select(null));
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.key === ' ') { e.preventDefault(); startStop(); }
+  else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 'e' || e.key === 'E') setExplode(explodeT > 0.5 ? 0 : 1);
+  else if (e.key === 'ArrowLeft') { autoPose = false; rotateBy(-20, 0); }
+  else if (e.key === 'ArrowRight') { autoPose = false; rotateBy(20, 0); }
+  else if (e.key === 'ArrowUp') { autoPose = false; rotateBy(0, -20); }
+  else if (e.key === 'ArrowDown') { autoPose = false; rotateBy(0, 20); }
+  else if (e.key === 'Escape') select(null);
+});
+
+// ---------- Layout ----------
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const side = w > 900 ? $('panel').offsetWidth + 16 : 0;
+  const bottom = w <= 900 ? Math.min($('panel').offsetHeight, h * 0.5) : 0;
+  stageFrac = (h - bottom - 60) / h;
+  camera.setViewOffset(w, h, side / 2, (bottom - 50) / 2 * (bottom ? 1 : 0), w, h);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+let stageFrac = 1;
+
+// ---------- Loop ----------
+const easeInOut = (t) => t * t * (3 - 2 * t);
+const gLocal = new THREE.Vector3(), qi = new THREE.Quaternion();
+let last = performance.now();
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  // Inertia.
+  if (!drag && (Math.abs(vel.x) + Math.abs(vel.y) > 0.01) && !autoPose) {
+    rotateBy(vel.x, vel.y);
+    vel.x *= 0.92; vel.y *= 0.92;
+  }
+
+  explode += (explodeT - explode) * Math.min(1, dt * 7);
+  zoom += (zoomT - zoom) * Math.min(1, dt * 7);
+  const e = easeInOut(explode);
+  for (const L of watch.layers) {
+    L.g.position.copy(L.off).multiplyScalar(e);
+    if (L.hideAt) L.g.visible = e < L.hideAt;
+  }
+  // Until the viewer takes over, swing to a side-on view as the watch opens up.
+  if (autoPose && !drag) pivot.quaternion.slerpQuaternions(HOME, EXPLODED, e);
+
+  // Camera distance: fit the watch (and its exploded stack) to the viewport.
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const needH = 92 + 10 * e, needW = 80 + 75 * e;
+  const dH = needH / 2 / Math.tan(fov / 2) / stageFrac, dW = needW / 2 / Math.tan(fov / 2) / camera.aspect;
+  camera.position.set(0, 0, Math.max(dH, dW) * zoom);
+  camera.lookAt(0, 0, 0);
+
+  // Crown animation (unscrew, then pull).
+  anim.crownOut += (anim.crownT - anim.crownOut) * Math.min(1, dt * 5);
+  anim.crownSpin = anim.crownOut * 4 * TAU;
+  const hacked = anim.crownOut > 0.5;
+
+  // Time: Date.now() keeps the balance and seconds in step with the beat.
+  const t = hacked ? anim.hackAt : Date.now();
+  const d = new Date(t);
+  const s = d.getSeconds() + d.getMilliseconds() / 1000;
+  const secA = (Math.floor(s * 8) / 8) / 60 * TAU;
+  const minA = (d.getMinutes() + s / 60) / 60 * TAU;
+  const hourA = ((d.getHours() % 12) + d.getMinutes() / 60 + s / 3600) / 12 * TAU;
+  const balA = 4.7 * Math.sin((t / 1000) * TAU * 4);
+
+  // Chronograph angles, with a quick fly-back on reset.
+  let ch = chronoAngles(elapsed(now));
+  if (chrono.fly) {
+    const p = (now - chrono.fly.t0) / 260;
+    if (p >= 1) chrono.fly = null;
+    else {
+      const k = (1 - p) ** 2;
+      const f = chrono.fly.from;
+      ch = { sec: f.sec * k, min: f.min * k, hour: f.hour * k };
+    }
+  }
+
+  // Mechanism pulses.
+  anim.colA += (anim.colT - anim.colA) * Math.min(1, dt * 12);
+  anim.hammer = Math.max(0, anim.hammer - dt * 2.5);
+  anim.opPulse = Math.max(0, anim.opPulse - dt * 4);
+  anim.pressTop = Math.max(0, anim.pressTop - dt * 5);
+  anim.pressBot = Math.max(0, anim.pressBot - dt * 5);
+
+  // Rotor: a pendulum under gravity, in the watch's own frame.
+  qi.copy(pivot.quaternion).invert();
+  gLocal.set(0, -1, 0).applyQuaternion(qi);
+  const mx = -Math.sin(rotor.a), my = Math.cos(rotor.a);
+  const torque = mx * gLocal.y - my * gLocal.x;
+  rotor.w += (torque * 38 - rotor.w * 0.8) * dt;
+  rotor.a += rotor.w * dt;
+  ratchetA -= Math.abs(rotor.w * dt) * 0.03;
+
+  poseWatch(watch, {
+    hourA, minA, secA, balA: hacked ? 0.6 : balA, chrono: ch, running: chrono.running,
+    colA: anim.colA, hammer: Math.sin(anim.hammer * Math.PI), opPulse: Math.sin(anim.opPulse * Math.PI),
+    pressTop: Math.sin(anim.pressTop * Math.PI), pressBot: Math.sin(anim.pressBot * Math.PI),
+    rotorA: rotor.a, ratchetA, crownOut: anim.crownOut, crownSpin: anim.crownSpin,
+  });
+
+  hover();
+  readouts(d, now);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+let lastText = '';
+function readouts(d, now) {
+  const el = elapsed(now);
+  const tenths = Math.floor(el * 10);
+  const txt = `${pad(Math.floor(el / 3600))}:${pad(Math.floor(el / 60) % 60)}:${pad(Math.floor(el) % 60)}.${tenths % 10}`;
+  const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const tach = el >= 9 && el <= 60 ? `${Math.round(3600 / el)} units/h` : el > 0 ? (el < 9 ? 'Under 9 s: off scale' : 'Over 60 s: off scale') : 'Start the chronograph';
+  const key2 = txt + clock + tach;
+  if (key2 === lastText) return;
+  lastText = key2;
+  $('chrono').textContent = txt;
+  $('clock').textContent = clock;
+  $('tachy').textContent = tach;
+  if (selected === 'bezel' || selected === 'chronoHand') $('infoLive').textContent = `Tachymeter reading: ${tach}`;
+  else $('infoLive').textContent = '';
+}
+
+// ---------- Boot ----------
+async function boot() {
+  const fontWait = Promise.all([
+    document.fonts.load('500 40px Jost'), document.fonts.load('600 40px Jost'),
+  ]).catch(() => {});
+  await Promise.race([fontWait, new Promise((r) => setTimeout(r, 2500))]);
+  setVariant(variantId);
+  setExplode(Number(store.get('watch.explode', 0)) || 0);
+  explode = explodeT;
+  updateChronoUI();
+  resize();
+  $('loading').hidden = true;
+  requestAnimationFrame(frame);
+  addEventListener('beforeunload', () => store.set('watch.explode', String(explodeT)));
+}
+window.__w = { get pivot() { return pivot; }, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
+boot().catch((err) => {
+  $('loading').textContent = 'Could not start 3D: ' + err.message;
+  console.error(err);
+});
