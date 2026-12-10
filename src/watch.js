@@ -211,7 +211,7 @@ export function buildWatch(v) {
   mesh(A.hourWheel, G.gearGeo(48, 2.6, 0.2, { bore: 0.95, spokes: 4, rim: 0.4, hub: 1.2 }), M.wheel, 'motionWorks');
   A.minuteWheel = group(mwL, 2.6, -2.25, 1.7);
   mesh(A.minuteWheel, G.gearGeo(36, 1.6, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }), M.wheel, 'motionWorks');
-  mesh(A.minuteWheel, G.gearGeo(10, 0.55, 0.5), M.steel, 'motionWorks', [0, 0, 0.3]);
+  mesh(A.minuteWheel, G.gearGeo(10, 0.55, 0.5), M.steel, 'motionWorks', [0, 0, -0.3]);
 
   // ---------- Mainplate ----------
   const mpL = layer('mainplate', V(0, 0, -11));

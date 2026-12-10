@@ -43,6 +43,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 .note{font-size:14px;color:var(--mute);margin:8px 0 0}
 label.range{display:block;font-size:14px;color:var(--mute)}
 input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0 6px}
+label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
+.zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
 .keys{font-size:13px;color:var(--mute);line-height:1.6;margin:0;padding:0;list-style:none}
 #info{position:fixed;left:24px;bottom:24px;width:min(400px,calc(100vw - 380px));background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px 18px 18px}
 #info h3{margin:0 36px 6px 0;font-size:22px;font-weight:500;line-height:1.15}
@@ -67,7 +69,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0
   #info h3{font-size:18px}#info p,#info .try{font-size:14px}
   .hint{display:none}
   .readout{font-size:30px}
-  .keys{display:none}
+  label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
+.zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
+.keys{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -104,7 +108,12 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0
   </section>
   <section>
     <label class="range">Explode <input id="explode" type="range" min="0" max="100" value="0"></label>
-    <label class="range">Zoom <input id="zoom" type="range" min="0" max="100" value="55"></label>
+    <label class="range" for="zoom">Zoom <span id="zoomPct">100%</span></label>
+    <div class="zoomrow">
+      <button id="zoomOut" aria-label="Zoom out">−</button>
+      <input id="zoom" type="range" min="0" max="100" value="11">
+      <button id="zoomIn" aria-label="Zoom in">+</button>
+    </div>
     <div class="row">
       <button id="lumeBtn" aria-pressed="false">Lume</button>
       <button id="viewBtn">Reset view</button>
@@ -115,7 +124,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0
     <ul class="keys">
       <li>Space starts and stops, R resets</li>
       <li>E explodes, arrow keys rotate</li>
-      <li>Ctrl + scroll zooms, pinch explodes on touch</li>
+      <li>Ctrl, Alt or ⌘ + scroll zooms toward the cursor, + and − too</li>
+      <li>Double-click a part to fly in, right-drag or Shift-drag pans</li>
+      <li>On touch: pinch explodes, double-tap flies in</li>
     </ul>
   </section>
 </aside>
@@ -127,7 +138,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0
   <p class="try" id="infoTry" hidden></p>
   <p class="live" id="infoLive"></p>
 </div>
-<p class="hint">Drag to rotate. Scroll to explode. Click any part, the pushers included.</p>
+<p class="hint">Drag to rotate. Scroll to explode. Ctrl + scroll to zoom. Double-click to fly in. Click any part, the pushers included.</p>
 <div id="tip" role="tooltip"></div>
 <div id="toast" role="status"></div>
 

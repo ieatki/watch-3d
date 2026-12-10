@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildWatch, poseWatch } from './watch.js';
+import { setQuality } from './textures.js';
 import { VARIANTS, PARTS } from './parts.js';
 
 const TAU = Math.PI * 2;
@@ -14,13 +15,14 @@ const store = {
 // ---------- Renderer, scene, lights ----------
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+setQuality(renderer.capabilities.maxTextureSize >= 8192 && Math.min(screen.width, screen.height) > 700);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 3000);
 
 const key = new THREE.DirectionalLight(0xffffff, 1.6);
 key.position.set(60, 90, 120);
@@ -40,6 +42,10 @@ let autoPose = true;
 let watch = null;
 let variantId = VARIANTS[store.get('watch.variant', 'panda')] ? store.get('watch.variant', 'panda') : 'panda';
 let explode = 0, explodeT = 0, zoom = 1, zoomT = 1;
+const ZMIN = 0.035, ZMAX = 1.6;
+// Camera focus: a point fixed to one part of the watch, so the view follows it as you rotate or explode.
+const focus = { obj: null, p: new THREE.Vector3(), world: new THREE.Vector3(), goal: new THREE.Vector3() };
+let lastClick = { t: 0, x: 0, y: 0 };
 let lume = false;
 const chrono = { running: false, start: 0, acc: 0, fly: null };
 const anim = { colA: 0, colT: 0, hammer: 0, opPulse: 0, pressTop: 0, pressBot: 0, crownOut: 0, crownT: 0, crownSpin: 0, hackAt: 0 };
@@ -179,7 +185,7 @@ function rotateBy(dx, dy) {
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() };
+  if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), pan: e.button === 2 || e.button === 1 || e.shiftKey };
   else { drag = null; const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
   vel = { x: 0, y: 0 };
 });
@@ -196,9 +202,9 @@ canvas.addEventListener('pointermove', (e) => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) canvas.classList.add('dragging');
-    rotateBy(dx, dy);
-    autoPose = false;
-    vel = { x: dx, y: dy };
+    if (drag.pan) panBy(dx, dy);
+    else rotateBy(dx, dy);
+    vel = drag.pan ? { x: 0, y: 0 } : { x: dx, y: dy };
     hideTip();
   } else if (e.pointerType === 'mouse') hoverXY = { x: e.clientX, y: e.clientY };
 });
@@ -206,8 +212,12 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (drag && e.type === 'pointerup') {
     const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
-    if (moved < 5 && performance.now() - drag.t < 600) {
+    if (moved < 5 && performance.now() - drag.t < 600 && !drag.pan) {
       vel = { x: 0, y: 0 };
+      const now = performance.now();
+      const dbl = now - lastClick.t < 380 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 12;
+      lastClick = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+      if (dbl) { focusOn(e.clientX, e.clientY); drag = null; return; }
       const part = pickAt(e.clientX, e.clientY);
       select(part);
       if (part) act(part);
@@ -218,11 +228,12 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerleave', () => { hoverXY = null; hideTip(); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-  if (e.ctrlKey) setZoom(zoomT * Math.exp(dy * 0.01));
+  if (e.ctrlKey || e.metaKey || e.altKey) zoomAt(e.clientX, e.clientY, zoomT * Math.exp(dy * 0.008));
   else setExplode(explodeT + dy * 0.0012);
 }, { passive: false });
 
@@ -231,9 +242,54 @@ function setExplode(x) {
   $('explode').value = String(Math.round(explodeT * 100));
 }
 function setZoom(z) {
-  zoomT = clamp(z, 0.5, 1.6);
-  $("zoom").value = String(Math.round((1.6 - zoomT) / 1.1 * 100));
+  zoomT = clamp(z, ZMIN, ZMAX);
+  $('zoom').value = String(Math.round(Math.log(zoomT / ZMAX) / Math.log(ZMIN / ZMAX) * 100));
+  $('zoomPct').textContent = `${Math.round(100 / zoomT)}%`;
 }
+
+// Point on the plane through the focus (facing the camera) under a screen position.
+const plane = new THREE.Plane(), tmpV = new THREE.Vector3();
+function screenToFocusPlane(x, y, out) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  plane.setFromNormalAndCoplanarPoint(tmpV.set(0, 0, 1), focus.world);
+  return ray.ray.intersectPlane(plane, out);
+}
+function setFocusWorld(obj, worldPoint) {
+  focus.obj = obj;
+  focus.p.copy(obj.worldToLocal(worldPoint.clone()));
+}
+// Zoom so the point under the cursor stays put.
+function zoomAt(x, y, z) {
+  const before = zoomT;
+  setZoom(z);
+  const k = 1 - zoomT / before;
+  const hit = screenToFocusPlane(x, y, new THREE.Vector3());
+  if (!hit || !k) return;
+  setFocusWorld(pivot, focus.goal.clone().lerp(hit, k));
+}
+function panBy(dx, dy) {
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const perPx = (2 * camera.position.distanceTo(focus.world) * Math.tan(fov / 2)) / canvas.clientHeight;
+  const w = focus.goal.clone().add(tmpV.set(-dx * perPx, dy * perPx, 0));
+  setFocusWorld(focus.obj || pivot, w);
+}
+function layerOf(o) {
+  while (o.parent && o.parent !== watch.root) o = o.parent;
+  return o.parent === watch.root ? o : pivot;
+}
+// Fly in to a point on a part.
+function focusOn(x, y) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(watch.pick, false).find((h) => h.object.userData.part !== 'crystal' || explode > 0.4);
+  if (!hit) return;
+  setFocusWorld(layerOf(hit.object), hit.point);
+  setZoom(Math.min(zoomT, 0.14));
+}
+function resetFocus() { focus.obj = pivot; focus.p.set(0, 0, 0); }
 
 // Hover tooltip.
 const tip = $('tip');
@@ -262,7 +318,9 @@ vb.addEventListener('click', (e) => {
 $('startBtn').addEventListener('click', () => { startStop(); select('pusherTop'); });
 $('resetBtn').addEventListener('click', () => { reset(); select('pusherBottom'); });
 $('explode').addEventListener('input', (e) => { explodeT = Number(e.target.value) / 100; });
-$('zoom').addEventListener('input', (e) => { zoomT = 1.6 - (Number(e.target.value) / 100) * 1.1; });
+$('zoom').addEventListener('input', (e) => { setZoom(ZMAX * (ZMIN / ZMAX) ** (Number(e.target.value) / 100)); });
+$('zoomIn').addEventListener('click', () => setZoom(zoomT / 1.6));
+$('zoomOut').addEventListener('click', () => setZoom(zoomT * 1.6));
 $('lumeBtn').addEventListener('click', () => {
   lume = !lume;
   $('lumeBtn').setAttribute('aria-pressed', String(lume));
@@ -271,7 +329,7 @@ $('lumeBtn').addEventListener('click', () => {
   const k = lume ? 0.06 : 1;
   key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k;
 });
-$('viewBtn').addEventListener('click', () => { autoPose = true; pivot.quaternion.copy(HOME); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); });
+$('viewBtn').addEventListener('click', () => { autoPose = true; pivot.quaternion.copy(HOME); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
 $('infoClose').addEventListener('click', () => select(null));
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
@@ -282,6 +340,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') { autoPose = false; rotateBy(20, 0); }
   else if (e.key === 'ArrowUp') { autoPose = false; rotateBy(0, -20); }
   else if (e.key === 'ArrowDown') { autoPose = false; rotateBy(0, 20); }
+  else if (e.key === '+' || e.key === '=') setZoom(zoomT / 1.4);
+  else if (e.key === '-' || e.key === '_') setZoom(zoomT * 1.4);
   else if (e.key === 'Escape') select(null);
 });
 
@@ -329,8 +389,12 @@ function frame(now) {
   const fov = THREE.MathUtils.degToRad(camera.fov);
   const needH = 92 + 10 * e, needW = 80 + 75 * e;
   const dH = needH / 2 / Math.tan(fov / 2) / stageFrac, dW = needW / 2 / Math.tan(fov / 2) / camera.aspect;
-  camera.position.set(0, 0, Math.max(dH, dW) * zoom);
-  camera.lookAt(0, 0, 0);
+  // Follow the focus point; ease the camera toward it.
+  focus.goal.copy(focus.p);
+  (focus.obj || pivot).localToWorld(focus.goal);
+  focus.world.lerp(focus.goal, Math.min(1, dt * 8));
+  camera.position.set(focus.world.x, focus.world.y, focus.world.z + Math.max(dH, dW) * zoom);
+  camera.lookAt(focus.world);
 
   // Crown animation (unscrew, then pull).
   anim.crownOut += (anim.crownT - anim.crownOut) * Math.min(1, dt * 5);
@@ -411,6 +475,8 @@ async function boot() {
   ]).catch(() => {});
   await Promise.race([fontWait, new Promise((r) => setTimeout(r, 2500))]);
   setVariant(variantId);
+  resetFocus();
+  setZoom(1);
   setExplode(Number(store.get('watch.explode', 0)) || 0);
   explode = explodeT;
   updateChronoUI();
@@ -419,7 +485,7 @@ async function boot() {
   requestAnimationFrame(frame);
   addEventListener('beforeunload', () => store.set('watch.explode', String(explodeT)));
 }
-window.__w = { get pivot() { return pivot; }, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
+window.__w = { get pivot() { return pivot; }, focusOn, zoomAt, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
 boot().catch((err) => {
   $('loading').textContent = 'Could not start 3D: ' + err.message;
   console.error(err);

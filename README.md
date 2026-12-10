@@ -27,7 +27,9 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
 | --- | --- | --- | --- |
 | Rotate | Drag | One-finger drag | Arrow keys |
 | Explode / collapse | Scroll wheel | Pinch | E |
-| Zoom | Ctrl + scroll, or the slider | Slider | – |
+| Zoom toward the cursor | Ctrl, Alt or ⌘ + scroll, or the +/− buttons | Slider and +/− buttons | + and − |
+| Fly in to a part | Double-click | Double-tap | – |
+| Pan | Right-drag or Shift-drag | – | – |
 | Start / stop | Click top pusher | Tap | Space |
 | Reset | Click bottom pusher | Tap | R |
 

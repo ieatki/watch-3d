@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
+// Close-ups need sharper print; phones get half size to save memory.
+let HI = true;
+export function setQuality(hi) { HI = hi; }
+
 export const FONT = '"Jost", "Futura", "Helvetica Neue", Arial, sans-serif';
 
 function mk(n) {
@@ -73,7 +77,7 @@ function arcText(g, s, r, aCenter, size, opts = {}) {
 const SUBS = [[6.3, 0], [0, 6.3], [-6.3, 0]];
 
 export function dialTexture(v) {
-  const N = 2048, R = 14.6;
+  const N = HI ? 4096 : 2048, R = 14.6;
   const [c, g] = mk(N);
   mm(g, N, R);
   g.fillStyle = v.dial;
@@ -128,7 +132,7 @@ export function dialTexture(v) {
 }
 
 export function subdialTexture(v, kind) {
-  const N = 1024, R = 3.9;
+  const N = HI ? 2048 : 1024, R = 3.9;
   const [c, g] = mk(N);
   mm(g, N, R);
   g.fillStyle = v.subCenter;
@@ -174,7 +178,7 @@ export function subdialTexture(v, kind) {
 export const TACHY_LABELS = [400, 300, 240, 200, 180, 160, 150, 140, 130, 120, 110, 100, 90, 85, 80, 75, 70, 65, 60];
 
 export function bezelTexture(v, R = 19.45) {
-  const N = 2048;
+  const N = HI ? 4096 : 2048;
   const [c, g] = mk(N);
   mm(g, N, R);
   g.fillStyle = v.bezelBase;
@@ -238,7 +242,7 @@ export function perlage() {
     }
   }
   const t = toTex(c, { repeat: true });
-  t.repeat.set(1 / 7, 1 / 7);
+  t.repeat.set(1 / 4, 1 / 4);
   return t;
 }
 
