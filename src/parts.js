@@ -66,6 +66,8 @@ export const PARTS = {
   clutchLever: { name: 'Clutch lever', desc: 'Moved by the column wheel. It lets the vertical clutch engage when the chronograph starts and lifts it when the chronograph stops.' },
   operatingLever: { name: 'Operating lever', desc: 'Links the start/stop pusher to the column wheel. Each press nudges the wheel forward one tooth.' },
   bridges: { name: 'Bridges', desc: 'Plates that hold the upper pivots of the wheels, decorated with Côtes de Genève stripes.' },
+  trainBridge: { name: 'Barrel and train bridge', desc: 'One large plate, striped with Côtes de Genève, that holds the upper pivots of the barrel and the whole going train. A window over the centre shows the vertical clutch at work.', try: 'Turn off Realistic in the panel to see the open teaching view of the wheels underneath.' },
+  chronoBridge: { name: 'Chronograph bridge', desc: 'Holds the counter wheels and their jumpers. The column wheel and the levers it moves stay in sight beside it.' },
   balanceBridge: { name: 'Balance bridge', desc: 'Holds the balance at both ends instead of one, which makes it much more resistant to knocks.' },
   jewels: { name: 'Jewels', desc: 'Synthetic rubies used as low-friction bearings for the pivots. This movement uses 44 of them.' },
   screws: { name: 'Screws', desc: 'Polished steel screws hold each bridge to the mainplate.' },

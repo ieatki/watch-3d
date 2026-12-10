@@ -19,6 +19,7 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
   turn the watch and winds the ratchet.
 - **Click any part** for its name and what it does. Hover shows the name.
 - **Three looks:** Panda (steel, white dial, black ceramic bezel, the default), Rainbow (rose gold, 36 baguette gems graded through the spectrum on the bezel, gem hour markers and diamond-set lugs and crown guards, with refraction and dispersion), and Gold green.
+- **Realistic** (B) swaps the open teaching view for full striped bridges and silver wheels, like a real integrated chronograph movement.
 - **Face on** and **Reset view** buttons above the watch (F and 0 keys).
 - **Three-link bracelet** that closes in a full loop, with solid end links and a folding safety clasp.
 - **Remove parts** (T): while it's on, every part you click lifts out into a parts tray along the bottom, with a picture of it. Click it in the tray to put it back, or use Put all back.

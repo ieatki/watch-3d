@@ -112,6 +112,7 @@ function setVariant(id) {
   applyShadows(watch);
   watch.setLume(lume);
   watch.setGhost(ghost);
+  watch.setRealistic(realistic);
   applyRemoved();
   paintSelection();
   $('variantSelect').value = id;
@@ -261,7 +262,8 @@ function pickAt(x, y) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hits = ray.intersectObjects(watch.pick, false).filter((h) => h.object.visible);
+  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const hits = ray.intersectObjects(watch.pick, false).filter((h) => shown(h.object));
   for (let i = 0; i < hits.length; i++) {
     const part = hits[i].object.userData.part;
     if (part === 'crystal' && explode < 0.4 && i < hits.length - 1) continue;
@@ -437,6 +439,17 @@ $('lumeBtn').addEventListener('click', () => {
 $('removeBtn').addEventListener('click', () => setRemoveMode(!removeMode));
 $('restoreAll').addEventListener('click', () => { removed.clear(); applyRemoved(); renderTray(); });
 $('trayDone').addEventListener('click', () => setRemoveMode(false));
+let realistic = store.get('watch.realistic', '0') === '1';
+function setRealistic(on) {
+  realistic = on;
+  store.set('watch.realistic', on ? '1' : '0');
+  $('realBtn').setAttribute('aria-pressed', String(on));
+  for (const m of hiCache.values()) m.dispose();
+  hiCache.clear();
+  watch?.setRealistic(on);
+  paintSelection();
+}
+$('realBtn').addEventListener('click', () => setRealistic(!realistic));
 $('ghostBtn').addEventListener('click', () => {
   ghost = !ghost;
   $('ghostBtn').setAttribute('aria-pressed', String(ghost));
@@ -458,6 +471,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'x' || e.key === 'X') $('ghostBtn').click();
   else if (e.key === 'e' || e.key === 'E') setExplode(explodeT > 0.5 ? 0 : 1);
   else if (e.key === 'm' || e.key === 'M') setMoveMode(!moveMode);
+  else if (e.key === 'b' || e.key === 'B') setRealistic(!realistic);
   else if (e.key.startsWith('Arrow')) {
     const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
     if (moveMode || e.shiftKey) panBy(d[0], d[1]); else { autoPose = false; rotateBy(d[0], d[1]); }
@@ -613,6 +627,7 @@ async function boot() {
   ]).catch(() => {});
   await Promise.race([fontWait, new Promise((r) => setTimeout(r, 2500))]);
   setVariant(variantId);
+  setRealistic(realistic);
   resetFocus();
   setZoom(1);
   setExplode(Number(store.get('watch.explode', 0)) || 0);

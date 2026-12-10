@@ -506,15 +506,35 @@ export function buildWatch(v) {
 
   // ---------- Bridges ----------
   const brL = layer('bridges', V(0, 0, -37));
-  const bridge = (circles, part = 'bridges') => mesh(brL, G.extrude(G.hullShape(circles), 0.6, { bevel: 0.08 }), M.bridge, part, [0, 0, -3.0]);
+  // Two bridge sets share this layer: the open teaching set (slim bridges, wheels on view) and the
+  // realistic set (large striped bridges covering the train, as on a modern integrated chronograph).
+  A.brOpen = group(brL);
+  A.brReal = group(brL);
+  A.brReal.visible = false;
+  const bridge = (circles, part = 'bridges', parent = A.brOpen, holes = []) => {
+    const sh = G.hullShape(circles);
+    for (const [x, y, r] of holes) { const h = new THREE.Path(); h.absarc(x, y, r, 0, TAU, true); sh.holes.push(h); }
+    return mesh(parent, G.extrude(sh, 0.6, { bevel: 0.08 }), M.bridge, part, [0, 0, -3.0]);
+  };
   bridge([[BAR[0], BAR[1], 4.3], [0, 0, 1.6], [7.4, 7.6, 1.1]]);
   bridge([[THIRD[0], THIRD[1], 1.3], [FOUR[0], FOUR[1], 1.3], [E[0], E[1], 1.2], [-9.8, 1.8, 1.0]]);
-  bridge([[-8.7, -6.6, 1.0], [B[0], B[1], 1.0]], 'balanceBridge');
-  bridge([[B[0], B[1], 1.0], [-0.8, -11.0, 1.0]], 'balanceBridge');
   bridge([[6.3, 0, 1.2], [3.2, -3.3, 0.9], [0, -6.3, 1.2]]);
+  // Balance bridge: held at both ends, the same in both views.
+  bridge([[-8.7, -6.6, 1.0], [B[0], B[1], 1.0]], 'balanceBridge', brL);
+  bridge([[B[0], B[1], 1.0], [-0.8, -11.0, 1.0]], 'balanceBridge', brL);
+  // Realistic: one barrel-and-train bridge with a window over the central clutch, and a chronograph bridge
+  // over the counter wheels that leaves the column wheel and levers in sight.
+  bridge([[BAR[0], BAR[1], 4.5], [0, 0, 2.2], [THIRD[0], THIRD[1], 2.6], [FOUR[0], FOUR[1], 2.6], [E[0], E[1], 1.5], [-9.8, 1.8, 1.0], [7.4, 7.6, 1.1]],
+    'trainBridge', A.brReal, [[0, 0, 1.3]]);
+  bridge([[6.3, 0, 1.9], [0, -6.3, 1.6], [MJ[0], MJ[1], 1.3]], 'chronoBridge', A.brReal);
+  for (const [x, y, a] of [[0.5, 6.7, 1.2], [-5.8, 1.8, 0.2], [7.2, 1.2, 2.2], [1.6, -5.4, 0.9]]) {
+    mesh(A.brReal, G.cylZ(0.5, 0.25, 24), M.polished, 'screws', [x, y, -3.45]);
+    mesh(A.brReal, new THREE.BoxGeometry(0.9, 0.12, 0.06), M.darkSteel, 'screws', [x, y, -3.58], a);
+  }
   for (const [x, y] of [[0, 0], THIRD, FOUR, E, B, [6.3, 0], [0, -6.3], [-9.8, 1.8]]) {
-    mesh(brL, G.cylZ(0.62, 0.08, 24), M.wheel, 'jewels', [x, y, -3.4]);
-    mesh(brL, G.cylZ(0.4, 0.12, 24), M.jewel, 'jewels', [x, y, -3.45]);
+    const par = x === 0 && y === 0 ? A.brOpen : brL;
+    mesh(par, G.cylZ(0.62, 0.08, 24), M.wheel, 'jewels', [x, y, -3.4]);
+    mesh(par, G.cylZ(0.4, 0.12, 24), M.jewel, 'jewels', [x, y, -3.45]);
   }
   for (const [x, y, a] of [[7.4, 7.6, 0.3], [-9.8, 1.8, 2.1], [-8.7, -6.6, 0.8], [-0.8, -11.0, 2.6], [3.2, -3.3, 1.7], [-5.2, 4.6, 0.4]]) {
     mesh(brL, G.cylZ(0.5, 0.25, 24), M.polished, 'screws', [x, y, -3.45]);
@@ -652,6 +672,15 @@ export function buildWatch(v) {
       M.lume.emissiveIntensity = on ? 4 : 0.03;
       M.lume.color.set(on ? 0x335544 : 0xeef2e6);
       M.jewel.emissiveIntensity = on ? 0.05 : 0.5;
+    },
+    // Realistic: large bridges on, slim ones off, and rhodium-plated (silver) wheels instead of gilt.
+    setRealistic(on) {
+      A.brOpen.visible = !on;
+      A.brReal.visible = on;
+      const tones = on
+        ? [[M.wheel, 0xdfe2e6], [M.wheelDeep, 0xc3c7cd], [M.wheelPale, 0xeceef1], [M.wheelRose, 0xd2d5da]]
+        : [[M.wheel, 0xe8b27c], [M.wheelDeep, 0xb87a4a], [M.wheelPale, 0xf3d7a6], [M.wheelRose, 0xd99a86]];
+      for (const [m, c] of tones) m.color.set(c);
     },
     setGhost(on) {
       ghost = on;

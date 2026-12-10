@@ -40,6 +40,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 .seg span{font-size:14px;color:var(--mute);margin-right:4px}
 .seg button{flex:1;min-height:38px}
 .seg button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+#realBtn[aria-pressed=true]{background:#2d2f33;border-color:#e6e8eb;color:#fff}
 #ghostBtn[aria-pressed=true]{background:#1f2a40;border-color:#7da2ff;color:#dbe6ff}
 #lumeBtn[aria-pressed=true]{background:#1d3b33;border-color:#5fe0b0;color:#c6ffe8}
 .lookrow{position:relative;display:flex;align-items:center;gap:10px}
@@ -156,6 +157,7 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
       <button id="lumeBtn" aria-pressed="false">Lume</button>
     </div>
     <div class="row" style="margin-top:8px">
+      <button id="realBtn" aria-pressed="false" title="Real movement with full bridges (B)">Realistic</button>
       <button id="removeBtn" aria-pressed="false">Remove parts</button>
     </div>
   </section>
@@ -164,7 +166,7 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     <ul class="keys">
       <li>Ctrl or ⌘ + scroll zooms to the cursor</li>
       <li>Double-click flies in. Right-drag, Shift-drag or Move mode pans</li>
-      <li>Keys: Space, R, E, X, T, M (move), F, 0, + and −, arrows</li>
+      <li>Keys: Space, R, E, X, T, M (move), B (realistic), F, 0, + and −, arrows</li>
     </ul>
   </section>
 </aside>
