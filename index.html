@@ -20,7 +20,7 @@ html,body{margin:0;height:100%}
 body{background:radial-gradient(110% 90% at 38% 42%,#2a2d33 0%,#131418 52%,#07080a 100%);color:var(--ink);font:16px/1.5 Jost,"Helvetica Neue",Arial,sans-serif;overflow:hidden;transition:background .6s}
 body.lume{background:radial-gradient(110% 90% at 38% 42%,#0b1214 0%,#040506 60%,#000 100%)}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-#scene.hot{cursor:pointer}#scene.dragging{cursor:grabbing}
+#scene.moving{cursor:move}#scene.hot{cursor:pointer}#scene.dragging{cursor:grabbing}
 .brand{position:fixed;left:24px;top:20px;max-width:380px;pointer-events:none}
 .brand h1{margin:0;font-weight:400;font-size:clamp(28px,3.4vw,42px);line-height:1.05;text-wrap:balance}
 .brand p{margin:8px 0 0;color:var(--mute);font-size:15px}
@@ -36,11 +36,16 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #startBtn{background:var(--accent);border-color:transparent;color:#fff}
 #startBtn[aria-pressed=true]{background:#fff;color:#111}
 #removeBtn[aria-pressed=true]{background:var(--accent);border-color:transparent;color:#fff}
+.seg{display:flex;align-items:center;gap:6px;margin:4px 0 10px}
+.seg span{font-size:14px;color:var(--mute);margin-right:4px}
+.seg button{flex:1;min-height:38px}
+.seg button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
 #ghostBtn[aria-pressed=true]{background:#1f2a40;border-color:#7da2ff;color:#dbe6ff}
 #lumeBtn[aria-pressed=true]{background:#1d3b33;border-color:#5fe0b0;color:#c6ffe8}
-.variants{display:grid;gap:8px}
-.variant{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 12px}
-.variant[aria-pressed=true]{border-color:#fff;background:rgba(255,255,255,.12)}
+.lookrow{position:relative;display:flex;align-items:center;gap:10px}
+.lookrow select{flex:1;appearance:none;-webkit-appearance:none;min-height:44px;font:inherit;font-size:16px;color:var(--ink);background:rgba(255,255,255,.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ccc' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 14px center;border:1px solid var(--line);border-radius:12px;padding:0 36px 0 12px;cursor:pointer}
+.lookrow select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lookrow option{background:#1b1c1f;color:#eee}
 .sw{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 50%,var(--b) 0 22%,transparent 23%),radial-gradient(circle at 68% 50%,var(--b) 0 22%,transparent 23%),var(--a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
 .note{font-size:14px;color:var(--mute);margin:8px 0 0}
 label.range{display:block;font-size:14px;color:var(--mute)}
@@ -48,28 +53,31 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:2px 0
 label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
 .keys{font-size:13px;color:var(--mute);line-height:1.6;margin:0;padding:0;list-style:none}
-#info{position:fixed;left:24px;bottom:24px;width:min(400px,calc(100vw - 380px));background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px 18px 18px}
-#info h3{margin:0 36px 6px 0;font-size:22px;font-weight:500;line-height:1.15}
-#info p{margin:0;font-size:15px;color:#d6d4cd}
-#info .try{margin-top:10px;color:#fff;font-size:15px}
-#info .live{margin-top:8px;color:var(--accent);font-size:15px;font-variant-numeric:tabular-nums}
+#info{position:fixed;left:24px;bottom:24px;width:min(290px,calc(100vw - 380px));background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:10px 12px 11px}
+#info h3{margin:0 30px 4px 0;font-size:17px;font-weight:500;line-height:1.2}
+#info p{margin:0;font-size:13.5px;line-height:1.4;color:#d6d4cd}
+#info #infoDesc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#info.open #infoDesc{display:block}
+#info .more{min-height:0;padding:2px 0;border:0;background:none;color:var(--accent);font-size:13px;margin-top:2px}
+#info .try{margin-top:4px;color:#fff;font-size:13.5px}
+#info .live{margin-top:4px;color:var(--accent);font-size:13.5px;font-variant-numeric:tabular-nums}
 #info .live:empty{display:none}
-#infoClose{position:absolute;right:8px;top:8px;min-height:36px;width:36px;padding:0;border-radius:50%}
+#infoClose{position:absolute;right:6px;top:6px;min-height:28px;width:28px;font-size:12px;padding:0;border-radius:50%}
 .hint{position:fixed;left:24px;bottom:24px;font-size:14px;color:var(--mute);pointer-events:none;max-width:calc(100vw - 380px)}
 #info:not([hidden])~.hint{display:none}
 .removing #scene.hot{cursor:crosshair}
-#tray{position:fixed;left:24px;right:332px;bottom:16px;background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+#tray{position:fixed;left:24px;bottom:24px;width:230px;max-height:40vh;display:flex;flex-direction:column;background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:10px 10px 8px}
 #tray[hidden]{display:none}
-.trayHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
-.trayHead strong{font-weight:500;font-size:16px}
-.trayHead span{color:var(--mute);font-size:14px;flex:1}
-.trayHead button{min-height:36px;font-size:14px}
-.trayList{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
-.trayItem{flex:none;width:112px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;scroll-snap-align:start;font-size:13px;line-height:1.2;text-align:center}
-.trayItem img{width:84px;height:84px;object-fit:contain}
-.trayItem span{display:block;min-height:2.4em}
-.trayEmpty{margin:4px 0 6px;color:var(--mute);font-size:15px}
-.tray-open #info{bottom:auto;top:180px}
+.trayHead{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.trayHead strong{font-weight:500;font-size:14px;flex:1}
+.trayHead strong span{color:var(--mute);font-weight:400}
+.trayHead button{min-height:30px;padding:0 9px;font-size:13px;border-radius:8px}
+.trayList{list-style:none;margin:0;padding:0;overflow-y:auto}
+.trayItem{width:100%;min-height:32px;border:0;border-radius:8px;background:transparent;text-align:left;padding:4px 8px;font-size:14px}
+.trayItem::before{content:"↩ ";color:var(--mute)}
+.trayItem:hover{background:rgba(255,255,255,.1)}
+.trayEmpty{margin:2px 8px 4px;color:var(--mute);font-size:14px}
+.tray-open #info{left:270px;width:min(290px,calc(100vw - 620px))}
 .tray-open .hint{display:none}
 .orient{position:fixed;top:16px;right:332px;display:flex;gap:8px}
 .orient button{background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-weight:500}
@@ -85,18 +93,17 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
   .brand{left:16px;top:12px;max-width:calc(100vw - 32px)}
   .brand p{display:none}
   #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:36vh;gap:14px;padding:14px}
-  #info{left:8px;right:8px;width:auto;bottom:calc(36vh + 16px);padding:12px 14px}
-  #info h3{font-size:18px}#info p,#info .try{font-size:14px}
+  #info{left:8px;right:auto;width:min(260px,calc(100vw - 16px));bottom:calc(36vh + 16px);padding:9px 11px}
+  #info h3{font-size:15px}
   .hint{display:none}
   .readout{font-size:30px}
   label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
 .keys{display:none}
-  #tray{left:8px;right:8px;bottom:calc(36vh + 16px)}
+  #tray{left:8px;bottom:calc(36vh + 16px);width:200px;max-height:24vh}
   .orient{top:auto;right:8px;bottom:calc(36vh + 16px)}
   .tray-open .orient{display:none}
   .tray-open #info{top:56px}
-  .trayItem{width:92px}.trayItem img{width:64px;height:64px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -127,8 +134,8 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     </div>
   </section>
   <section>
-    <h2>Look</h2>
-    <div class="variants" id="variants"></div>
+    <h2><label for="variantSelect">Look</label></h2>
+    <div class="lookrow"><span class="sw" id="variantSw"></span><select id="variantSelect"></select></div>
     <p class="note" id="variantNote"></p>
   </section>
   <section>
@@ -138,6 +145,11 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
       <button id="zoomOut" aria-label="Zoom out">−</button>
       <input id="zoom" type="range" min="0" max="100" value="11">
       <button id="zoomIn" aria-label="Zoom in">+</button>
+    </div>
+    <div class="seg" role="group" aria-label="Drag to">
+      <span>Drag to</span>
+      <button id="dragRotate" aria-pressed="true">Rotate</button>
+      <button id="dragMove" aria-pressed="false">Move</button>
     </div>
     <div class="row">
       <button id="ghostBtn" aria-pressed="false">See-through</button>
@@ -151,8 +163,8 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     <p class="clock">Local time <b id="clock">–</b></p>
     <ul class="keys">
       <li>Ctrl or ⌘ + scroll zooms to the cursor</li>
-      <li>Double-click flies in, right-drag pans</li>
-      <li>Keys: Space, R, E, X, T, F, 0, + and −, arrows</li>
+      <li>Double-click flies in. Right-drag, Shift-drag or Move mode pans</li>
+      <li>Keys: Space, R, E, X, T, M (move), F, 0, + and −, arrows</li>
     </ul>
   </section>
 </aside>
@@ -161,18 +173,18 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
   <button id="infoClose" aria-label="Close">✕</button>
   <h3 id="infoName"></h3>
   <p id="infoDesc"></p>
+  <button id="infoMore" class="more" type="button">More</button>
   <p class="try" id="infoTry" hidden></p>
   <p class="live" id="infoLive"></p>
 </div>
 <p class="hint">Drag to rotate. Scroll to explode. Ctrl + scroll to zoom. Double-click to fly in. Click any part, the pushers included.</p>
 <section id="tray" hidden aria-label="Removed parts">
   <div class="trayHead">
-    <strong>Parts tray</strong>
-    <span id="trayCount"></span>
-    <button id="restoreAll" hidden>Put all back</button>
+    <strong>Removed <span id="trayCount"></span></strong>
+    <button id="restoreAll" hidden>All back</button>
     <button id="trayDone">Done</button>
   </div>
-  <div id="trayList" class="trayList"></div>
+  <ul id="trayList" class="trayList"></ul>
 </section>
 <nav class="orient" aria-label="Orientation">
   <button id="faceBtn" title="Turn the watch to face you (F)">Face on</button>

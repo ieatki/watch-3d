@@ -57,7 +57,7 @@ let lastClick = { t: 0, x: 0, y: 0 };
 let lume = false, ghost = false;
 // Take-apart mode: clicked parts go to the tray; clicking a tray item puts it back.
 let removeMode = false;
-const removed = new Map(); // part -> thumbnail data URL
+const removed = new Set();
 const chrono = { running: false, start: 0, acc: 0, fly: null };
 const anim = { colA: 0, colT: 0, hammer: 0, opPulse: 0, pressTop: 0, pressBot: 0, crownOut: 0, crownT: 0, crownSpin: 0, hackAt: 0 };
 const rotor = { a: Math.PI, w: 0 };
@@ -96,7 +96,10 @@ function setVariant(id) {
   watch.setGhost(ghost);
   applyRemoved();
   paintSelection();
-  document.querySelectorAll('.variant').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  $('variantSelect').value = id;
+  const sw = $('variantSw');
+  sw.style.setProperty('--a', VARIANTS[id].swatch[0]);
+  sw.style.setProperty('--b', VARIANTS[id].swatch[1]);
   $('variantNote').textContent = VARIANTS[id].note;
 }
 
@@ -149,17 +152,27 @@ function flash(msg) {
 }
 
 // ---------- Info card ----------
-function select(part) {
+// Compact card docked bottom-left. Parts you click to *operate* (pushers, crown,
+// rotor) only get a brief card that fades after a few seconds, so it never sits
+// over the watch while you watch the chronograph run.
+const ACTIVE = new Set(['pusherTop', 'pusherBottom', 'crown', 'rotor', 'columnWheel', 'operatingLever', 'resetHammers']);
+let infoTimer = 0;
+function select(part, opts = {}) {
   selected = part;
   paintSelection();
   const card = $('info');
+  clearTimeout(infoTimer);
   if (!part) { card.hidden = true; return; }
   const p = PARTS[part];
+  const brief = opts.brief ?? ACTIVE.has(part);
   card.hidden = false;
+  card.classList.remove('open');
+  $('infoMore').textContent = 'More';
   $('infoName').textContent = p.name;
   $('infoDesc').textContent = p.desc;
   $('infoTry').textContent = p.try || '';
   $('infoTry').hidden = !p.try;
+  if (brief) infoTimer = setTimeout(() => { if (selected === part && !card.matches(':hover') && !card.classList.contains('open')) select(null); }, 3500);
 }
 
 function act(part) {
@@ -170,49 +183,13 @@ function act(part) {
 }
 
 // ---------- Remove parts into the tray ----------
-const thumbRT = new THREE.WebGLRenderTarget(192, 192, { samples: 4 });
-thumbRT.texture.colorSpace = THREE.SRGBColorSpace;
-const thumbCam = new THREE.PerspectiveCamera(28, 1, 0.05, 2000);
-const thumbCanvas = document.createElement('canvas');
-thumbCanvas.width = thumbCanvas.height = 192;
-
-// Render just this part, framed on its own, into a small picture for the tray.
-function thumbnail(part) {
-  const keepVis = new Map();
-  scene.traverse((o) => { if (o.isMesh) keepVis.set(o, o.visible); });
-  const mine = watch.pick.filter((m) => m.userData.part === part);
-  for (const m of keepVis.keys()) m.visible = false;
-  mine.forEach((m) => { m.visible = true; m.material = m.userData.base; });
-  scene.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  mine.forEach((m) => box.expandByObject(m));
-  const c = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius || 1;
-  const dir = new THREE.Vector3(0.35, 0.45, 1).normalize();
-  thumbCam.position.copy(c).addScaledVector(dir, (r / Math.sin(THREE.MathUtils.degToRad(14))) * 1.05);
-  thumbCam.lookAt(c);
-  thumbCam.near = r * 0.05; thumbCam.far = r * 20; thumbCam.updateProjectionMatrix();
-  renderer.setRenderTarget(thumbRT);
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear();
-  renderer.render(scene, thumbCam);
-  const px = new Uint8Array(192 * 192 * 4);
-  renderer.readRenderTargetPixels(thumbRT, 0, 0, 192, 192, px);
-  renderer.setRenderTarget(null);
-  for (const [o, v] of keepVis) o.visible = v;
-  const g = thumbCanvas.getContext('2d');
-  const img = g.createImageData(192, 192);
-  for (let y = 0; y < 192; y++) img.data.set(px.subarray((191 - y) * 768, (192 - y) * 768), y * 768);
-  g.putImageData(img, 0, 0);
-  return thumbCanvas.toDataURL('image/png');
-}
-
 function applyRemoved() {
   if (!watch) return;
   for (const m of watch.pick) m.visible = !removed.has(m.userData.part);
 }
 function removePart(part) {
   if (removed.has(part)) return;
-  removed.set(part, thumbnail(part));
+  removed.add(part);
   if (selected === part) select(null);
   applyRemoved();
   renderTray();
@@ -227,28 +204,26 @@ function renderTray() {
   const tray = $('tray');
   tray.hidden = !removeMode && removed.size === 0;
   document.body.classList.toggle('tray-open', !tray.hidden);
-  $('trayCount').textContent = removed.size ? `${removed.size} part${removed.size > 1 ? 's' : ''} removed` : '';
+  $('trayCount').textContent = removed.size ? String(removed.size) : '';
   $('restoreAll').hidden = removed.size === 0;
   const list = $('trayList');
   list.innerHTML = '';
   if (!removed.size) {
     const p = document.createElement('p');
     p.className = 'trayEmpty';
-    p.textContent = 'Click any part of the watch to lift it out. It will wait here until you click it again.';
+    p.textContent = 'Click a part to remove it.';
     list.append(p);
     return;
   }
-  for (const [part, src] of [...removed].reverse()) {
+  for (const part of [...removed].reverse()) {
+    const li = document.createElement('li');
     const b = document.createElement('button');
     b.className = 'trayItem';
-    b.title = `Put the ${PARTS[part].name.toLowerCase()} back`;
-    const img = document.createElement('img');
-    img.src = src; img.alt = '';
-    const span = document.createElement('span');
-    span.textContent = PARTS[part].name;
-    b.append(img, span);
+    b.title = 'Put it back';
+    b.textContent = PARTS[part].name;
     b.addEventListener('click', () => restorePart(part));
-    list.append(b);
+    li.append(b);
+    list.append(li);
   }
 }
 function setRemoveMode(on) {
@@ -280,7 +255,16 @@ function pickAt(x, y) {
 
 // ---------- Input: drag to rotate, wheel to explode, pinch to explode ----------
 const pointers = new Map();
-let drag = null, vel = { x: 0, y: 0 }, pinchD = 0, hoverXY = null;
+let drag = null, vel = { x: 0, y: 0 }, pinchD = 0, pinchM = null, hoverXY = null;
+// Drag mode: left-drag rotates by default; in Move mode it pans instead.
+// Right-drag, middle-drag and Shift-drag always pan; a two-finger drag pans on touch.
+let moveMode = false;
+function setMoveMode(on) {
+  moveMode = on;
+  $('dragRotate').setAttribute('aria-pressed', String(!on));
+  $('dragMove').setAttribute('aria-pressed', String(on));
+  canvas.classList.toggle('moving', on);
+}
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
 function rotateBy(dx, dy) {
   autoPose = false;
@@ -291,8 +275,8 @@ function rotateBy(dx, dy) {
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), pan: e.button === 2 || e.button === 1 || e.shiftKey };
-  else { drag = null; const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
+  if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), alt: e.button === 2 || e.button === 1, pan: e.button === 2 || e.button === 1 || e.shiftKey || moveMode };
+  else { drag = null; const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinchM = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
   vel = { x: 0, y: 0 };
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -300,8 +284,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     setExplode(explodeT + (d - pinchD) * 0.004);
-    pinchD = d;
+    if (pinchM) panBy(m.x - pinchM.x, m.y - pinchM.y);
+    pinchD = d; pinchM = m;
     return;
   }
   if (drag) {
@@ -318,7 +304,7 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (drag && e.type === 'pointerup') {
     const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
-    if (moved < 5 && performance.now() - drag.t < 600 && !drag.pan) {
+    if (moved < 5 && performance.now() - drag.t < 600 && !drag.alt) {
       vel = { x: 0, y: 0 };
       const now = performance.now();
       const dbl = now - lastClick.t < 380 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 12;
@@ -411,16 +397,11 @@ function hover() {
 }
 
 // ---------- Panel controls ----------
-const vb = $('variants');
-vb.innerHTML = Object.values(VARIANTS).map((v) => `
-  <button class="variant" data-id="${v.id}" aria-pressed="false">
-    <span class="sw" style="--a:${v.swatch[0]};--b:${v.swatch[1]}"></span>
-    <span>${v.name}</span>
-  </button>`).join('');
-vb.addEventListener('click', (e) => {
-  const b = e.target.closest('.variant');
-  if (b && b.dataset.id !== variantId) setVariant(b.dataset.id);
-});
+const vsel = $('variantSelect');
+vsel.innerHTML = Object.values(VARIANTS).map((v) => `<option value="${v.id}">${v.name}</option>`).join('');
+vsel.addEventListener('change', () => { if (vsel.value !== variantId) setVariant(vsel.value); vsel.blur(); });
+$('dragRotate').addEventListener('click', () => setMoveMode(false));
+$('dragMove').addEventListener('click', () => setMoveMode(true));
 $('startBtn').addEventListener('click', () => { startStop(); select('pusherTop'); });
 $('resetBtn').addEventListener('click', () => { reset(); select('pusherBottom'); });
 $('explode').addEventListener('input', (e) => { explodeT = Number(e.target.value) / 100; });
@@ -450,6 +431,7 @@ $('ghostBtn').addEventListener('click', () => {
 $('faceBtn').addEventListener('click', () => { autoPose = false; vel = { x: 0, y: 0 }; orientGoal = FACE_ON.clone(); resetFocus(); });
 $('viewBtn').addEventListener('click', () => { autoPose = true; orientGoal = HOME.clone(); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
 $('infoClose').addEventListener('click', () => select(null));
+$('infoMore').addEventListener('click', () => { const c = $('info'); c.classList.toggle('open'); clearTimeout(infoTimer); $('infoMore').textContent = c.classList.contains('open') ? 'Less' : 'More'; });
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.key === ' ') { e.preventDefault(); startStop(); }
@@ -457,10 +439,11 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 't' || e.key === 'T') setRemoveMode(!removeMode);
   else if (e.key === 'x' || e.key === 'X') $('ghostBtn').click();
   else if (e.key === 'e' || e.key === 'E') setExplode(explodeT > 0.5 ? 0 : 1);
-  else if (e.key === 'ArrowLeft') { autoPose = false; rotateBy(-20, 0); }
-  else if (e.key === 'ArrowRight') { autoPose = false; rotateBy(20, 0); }
-  else if (e.key === 'ArrowUp') { autoPose = false; rotateBy(0, -20); }
-  else if (e.key === 'ArrowDown') { autoPose = false; rotateBy(0, 20); }
+  else if (e.key === 'm' || e.key === 'M') setMoveMode(!moveMode);
+  else if (e.key.startsWith('Arrow')) {
+    const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+    if (moveMode || e.shiftKey) panBy(d[0], d[1]); else { autoPose = false; rotateBy(d[0], d[1]); }
+  }
   else if (e.key === '+' || e.key === '=') setZoom(zoomT / 1.4);
   else if (e.key === '-' || e.key === '_') setZoom(zoomT * 1.4);
   else if (e.key === 'f' || e.key === 'F') $('faceBtn').click();
@@ -474,8 +457,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const side = w > 900 ? $('panel').offsetWidth + 16 : 0;
-  const tray = $('tray').hidden ? 0 : $('tray').offsetHeight + 16;
-  const bottom = (w <= 900 ? Math.min($('panel').offsetHeight, h * 0.5) : 0) + tray;
+  const bottom = w <= 900 ? Math.min($('panel').offsetHeight, h * 0.5) : 0;
   stageFrac = (h - bottom - 60) / h;
   camera.setViewOffset(w, h, side / 2, (bottom - 50) / 2 * (bottom ? 1 : 0), w, h);
   camera.updateProjectionMatrix();
@@ -612,7 +594,7 @@ async function boot() {
   requestAnimationFrame(frame);
   addEventListener('beforeunload', () => store.set('watch.explode', String(explodeT)));
 }
-window.__w = { get pivot() { return pivot; }, focusOn, zoomAt, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
+window.__w = { get pivot() { return pivot; }, get watch() { return watch; }, focusOn, zoomAt, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
 boot().catch((err) => {
   $('loading').textContent = 'Could not start 3D: ' + err.message;
   console.error(err);

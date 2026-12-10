@@ -337,24 +337,28 @@ export function buildWatch(v) {
     arbor(g, part);
     return g;
   };
-  A.barrel = wheel(trL, 'barrel', 3.0, 4.25, -1.0, [84, 4.2, 1.5, { depth: 0.2 }]);
+  // Wheels that overlap in plan sit on different levels; each wheel meshes only with the next pinion.
+  // Levels (z): centre & fourth wheels -0.3, third wheel -1.2, escape wheel -1.6, barrel drum -2.1..-0.6.
+  // Ratios: barrel 84 / centre pinion 12 = 7; centre 80 / third pinion 10 = 8; third 75 / fourth pinion 10 = 7.5;
+  // fourth 84 / escape pinion 7 = 12. So the centre turns once an hour, the fourth once a minute, the escape 12 times a minute.
+  A.barrel = wheel(trL, 'barrel', 3.0, 4.25, -1.35, [84, 4.2, 1.5, { depth: 0.2 }]);
   mesh(A.barrel, G.cylZ(3.7, 0.1, 96), M.wheel, 'barrel', [0, 0, -0.8]);
   mesh(A.barrel, G.cylZ(1.0, 0.2, 32), M.steel, 'barrel', [0, 0, -0.9]);
-  A.center = wheel(trL, 'centerWheel', 0, 0, -0.6, [80, 3.4, 0.2, { spokes: 4, rim: 0.45, hub: 0.7 }], [12, 1.0, 0.8]);
-  A.third = wheel(trL, 'thirdWheel', -3.4, -2.6, -1.15, [75, 3.2, 0.2, { spokes: 4, rim: 0.4, hub: 0.6 }], [10, 0.9, 0.7]);
-  A.fourth = wheel(trL, 'fourthWheel', -6.3, 0, -0.7, [70, 2.6, 0.2, { spokes: 4, rim: 0.35, hub: 0.5 }], [10, 0.7, 0.7]);
+  A.center = wheel(trL, 'centerWheel', 0, 0, -0.3, [80, 3.4, 0.2, { spokes: 4, rim: 0.45, hub: 0.7 }], [12, 1.0, 0.8, -0.9]);
+  A.third = wheel(trL, 'thirdWheel', -3.4, -2.6, -1.2, [75, 3.2, 0.2, { spokes: 4, rim: 0.4, hub: 0.6 }], [10, 0.9, 0.8, 0.7]);
+  A.fourth = wheel(trL, 'fourthWheel', -6.3, 0, -0.3, [84, 2.6, 0.2, { spokes: 4, rim: 0.35, hub: 0.5 }], [10, 0.7, 0.8, -0.7]);
 
   // ---------- Escapement ----------
   const esL = layer('escapement', V(0, 0, -29));
   const E = [-7.2, -3.1], B = [-4.5, -8.6];
-  A.escape = group(esL, E[0], E[1], -1.2);
+  A.escape = group(esL, E[0], E[1], -1.6);
   mesh(A.escape, G.gearGeo(20, 1.7, 0.16, { profile: 'escape', depth: 0.45, spokes: 4, rim: 0.25, hub: 0.35, spokeW: 0.2 }), M.steel, 'escapeWheel');
-  mesh(A.escape, G.gearGeo(8, 0.5, 0.6), M.steel, 'escapeWheel', [0, 0, 0.4]);
+  mesh(A.escape, G.gearGeo(7, 0.62, 0.6), M.steel, 'escapeWheel', [0, 0, 1.3]);
   arbor(A.escape, 'escapeWheel', 2.0);
 
   const P = [E[0] + (B[0] - E[0]) * 0.44, E[1] + (B[1] - E[1]) * 0.44];
   A.palletBase = Math.atan2(B[1] - P[1], B[0] - P[0]) - Math.PI / 2;
-  A.pallet = group(esL, P[0], P[1], -1.25);
+  A.pallet = group(esL, P[0], P[1], -1.6);
   A.pallet.rotation.z = A.palletBase;
   mesh(A.pallet, rbox(0.34, 2.8, 0.16, 0.06), M.steel, 'palletFork', [0, 1.4, 0]);
   mesh(A.pallet, rbox(2.8, 0.42, 0.16, 0.08), M.steel, 'palletFork', [0, -0.75, 0]);
@@ -366,19 +370,19 @@ export function buildWatch(v) {
   mesh(A.pallet, G.cylZ(0.16, 1.4, 12), M.steel, 'palletFork');
 
   A.balance = group(esL, B[0], B[1], -2.1);
-  mesh(A.balance, G.extrude(G.ringShape(3.6, 3.15), 0.45, { curve: 96 }), M.wheel, 'balance');
-  mesh(A.balance, rbox(6.5, 0.42, 0.28, 0.08), M.wheel, 'balance');
+  mesh(A.balance, G.extrude(G.ringShape(3.3, 2.88), 0.45, { curve: 96 }), M.wheel, 'balance');
+  mesh(A.balance, rbox(5.95, 0.42, 0.28, 0.08), M.wheel, 'balance');
   mesh(A.balance, G.cylZ(0.5, 0.4, 24), M.wheel, 'balance');
   for (let i = 0; i < 4; i++) {
     const a = TAU / 8 + (i * TAU) / 4;
-    mesh(A.balance, G.cylZ(0.3, 0.42, 16), M.wheel, 'balance', [Math.cos(a) * 2.92, Math.sin(a) * 2.92, 0]);
+    mesh(A.balance, G.cylZ(0.28, 0.42, 16), M.wheel, 'balance', [Math.cos(a) * 2.66, Math.sin(a) * 2.66, 0]);
   }
   mesh(A.balance, G.cylZ(0.17, 2.0, 12), M.steel, 'balance');
-  mesh(A.balance, G.cylZ(0.55, 0.15, 24), M.steel, 'balance', [0, 0, 0.85]);
-  mesh(A.balance, rbox(0.16, 0.16, 0.4, 0.03), M.jewel, 'balance', [0, 0.45, 0.95]);
+  mesh(A.balance, G.cylZ(0.55, 0.15, 24), M.steel, 'balance', [0, 0, 0.5]);
+  mesh(A.balance, rbox(0.16, 0.16, 0.4, 0.03), M.jewel, 'balance', [0, 0.45, 0.55]);
   A.hairspring = group(esL, B[0], B[1], -2.45);
-  mesh(A.hairspring, G.spiralTube(0.35, 2.35, 13, 0.028), M.blue, 'hairspring');
-  mesh(esL, rbox(0.3, 0.6, 0.3, 0.05), M.steel, 'hairspring', [B[0] + 2.45, B[1], -2.45]);
+  mesh(A.hairspring, G.spiralTube(0.35, 2.2, 13, 0.028), M.blue, 'hairspring');
+  mesh(esL, rbox(0.3, 0.6, 0.3, 0.05), M.steel, 'hairspring', [B[0] + 2.3, B[1], -2.55]);
 
   // ---------- Chronograph mechanism ----------
   const chrL = layer('chrono', V(0, 0, -24));
@@ -389,11 +393,11 @@ export function buildWatch(v) {
     mesh(A.column, rbox(0.48, 0.48, 0.8, 0.08), M.steel, 'columnWheel', [Math.cos(a) * 1.0, Math.sin(a) * 1.0, -0.5]);
   }
   mesh(A.column, G.cylZ(0.72, 0.15, 32), M.polished, 'columnWheel', [0, 0, -0.95]);
-  A.chronoWheel = wheel(chrL, 'chronoWheel', 0, 0, -1.9, [90, 2.9, 0.2, { spokes: 5, rim: 0.4, hub: 0.6 }]);
-  mesh(A.chronoWheel, G.cylZ(1.1, 0.5, 48), M.steel, 'chronoWheel', [0, 0, -0.35]);
+  A.chronoWheel = wheel(chrL, 'chronoWheel', 0, 0, -2.3, [90, 2.9, 0.2, { spokes: 5, rim: 0.4, hub: 0.6 }]);
+  mesh(A.chronoWheel, G.cylZ(1.1, 0.5, 48), M.steel, 'chronoWheel', [0, 0, 0.3]);
   const counter = (x, y) => {
-    const g = wheel(chrL, 'counterWheels', x, y, -1.5, [60, 1.6, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }]);
-    mesh(g, G.extrude(G.heartShape(0.35, 0.9), 0.2, { curve: 8 }), M.polished, 'counterWheels', [0, 0, -0.25]);
+    const g = wheel(chrL, 'counterWheels', x, y, -2.3, [60, 1.6, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }]);
+    mesh(g, G.extrude(G.heartShape(0.35, 0.9), 0.2, { curve: 8 }), M.polished, 'counterWheels', [0, 0, 0.25]);
     return g;
   };
   A.minCounter = counter(...SUB.min);
@@ -424,7 +428,7 @@ export function buildWatch(v) {
     mesh(brL, G.cylZ(0.62, 0.08, 24), M.wheel, 'jewels', [x, y, -3.4]);
     mesh(brL, G.cylZ(0.4, 0.12, 24), M.jewel, 'jewels', [x, y, -3.45]);
   }
-  for (const [x, y, a] of [[7.4, 7.6, 0.3], [0.6, -1.3, 1.2], [-9.8, 1.8, 2.1], [-8.7, -6.6, 0.8], [-0.8, -11.0, 2.6], [3.2, -3.3, 1.7], [-5.2, 4.6, 0.4]]) {
+  for (const [x, y, a] of [[7.4, 7.6, 0.3], [-9.8, 1.8, 2.1], [-8.7, -6.6, 0.8], [-0.8, -11.0, 2.6], [3.2, -3.3, 1.7], [-5.2, 4.6, 0.4]]) {
     mesh(brL, G.cylZ(0.5, 0.25, 24), M.polished, 'screws', [x, y, -3.45]);
     mesh(brL, new THREE.BoxGeometry(0.9, 0.12, 0.06), M.darkSteel, 'screws', [x, y, -3.58], a);
   }
@@ -577,8 +581,8 @@ export function poseWatch(w, s) {
   A.hourWheel.rotation.z = -s.hourA;
   A.minuteWheel.rotation.z = s.minA * 4.5;
   A.center.rotation.z = -s.minA;
-  A.barrel.rotation.z = s.minA / 6;
-  A.third.rotation.z = s.secA / 8;
+  A.barrel.rotation.z = s.minA / 7;
+  A.third.rotation.z = s.secA / 7.5;
   A.fourth.rotation.z = -s.secA;
   A.escape.rotation.z = s.secA * 12;
 

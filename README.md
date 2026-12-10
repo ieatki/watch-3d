@@ -33,7 +33,7 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
 | Explode / collapse | Scroll wheel | Pinch | E |
 | Zoom toward the cursor | Ctrl, Alt or ⌘ + scroll, or the +/− buttons | Slider and +/− buttons | + and − |
 | Fly in to a part | Double-click | Double-tap | – |
-| Pan | Right-drag or Shift-drag | – | – |
+| Pan (move) | Turn on Move in the panel (M), or right-drag or Shift-drag | Two-finger drag | M, then arrows |
 | Start / stop | Click top pusher | Tap | Space |
 | Reset | Click bottom pusher | Tap | R |
 
