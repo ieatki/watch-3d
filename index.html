@@ -71,6 +71,10 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
 .trayEmpty{margin:4px 0 6px;color:var(--mute);font-size:15px}
 .tray-open #info{bottom:auto;top:180px}
 .tray-open .hint{display:none}
+.orient{position:fixed;top:16px;right:332px;display:flex;gap:8px}
+.orient button{background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-weight:500}
+#faceBtn{background:#fff;color:#111;border-color:transparent}
+#faceBtn:hover{background:#e8e8e8}
 #tip{position:fixed;left:0;top:0;pointer-events:none;background:#fff;color:#111;font-size:13px;padding:4px 9px;border-radius:8px;opacity:0;transition:opacity .12s;white-space:nowrap}
 #tip.show{opacity:1}
 #toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-10px);background:#fff;color:#111;font-size:15px;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:min(520px,90vw);text-align:center}
@@ -89,6 +93,8 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
 .keys{display:none}
   #tray{left:8px;right:8px;bottom:calc(36vh + 16px)}
+  .orient{top:auto;right:8px;bottom:calc(36vh + 16px)}
+  .tray-open .orient{display:none}
   .tray-open #info{top:56px}
   .trayItem{width:92px}.trayItem img{width:64px;height:64px}
 }
@@ -139,7 +145,6 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     </div>
     <div class="row" style="margin-top:8px">
       <button id="removeBtn" aria-pressed="false">Remove parts</button>
-      <button id="viewBtn">Reset view</button>
     </div>
   </section>
   <section>
@@ -147,7 +152,7 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     <ul class="keys">
       <li>Ctrl or ⌘ + scroll zooms to the cursor</li>
       <li>Double-click flies in, right-drag pans</li>
-      <li>Keys: Space, R, E, X, T, + and −, arrows</li>
+      <li>Keys: Space, R, E, X, T, F, 0, + and −, arrows</li>
     </ul>
   </section>
 </aside>
@@ -169,6 +174,10 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
   </div>
   <div id="trayList" class="trayList"></div>
 </section>
+<nav class="orient" aria-label="Orientation">
+  <button id="faceBtn" title="Turn the watch to face you (F)">Face on</button>
+  <button id="viewBtn" title="Back to the starting view (0)">Reset view</button>
+</nav>
 <div id="tip" role="tooltip"></div>
 <div id="toast" role="status"></div>
 

@@ -10,12 +10,12 @@ export const VARIANTS = {
     subCenter: '#f4f2ec', subRing: '#141416', subRingPrint: '#f2f2ef', subPrint: '#151515',
     swatch: ['#f4f2ec', '#141416'],
   },
-  black: {
-    id: 'black', name: 'Black', note: 'Steel, black lacquer dial, black ceramic bezel',
-    metal: 'steel', bezel: 'ceramic', bezelBase: '#0d0d0f', bezelPrint: '#e2e2de',
-    dial: '#111214', sunburst: false, gloss: true, print: '#f1f1ee',
-    subCenter: '#111214', subRing: '#c7cace', subRingPrint: '#161616', subPrint: '#f1f1ee',
-    swatch: ['#111214', '#c7cace'],
+  rainbow: {
+    id: 'rainbow', name: 'Rainbow', note: 'Rose gold, gem-set bezel and lugs, black dial',
+    metal: 'rose', bezel: 'gems', bezelBase: '#e2a98f', bezelPrint: '#111',
+    dial: '#0b0b0c', sunburst: false, gloss: true, print: '#efc3ad', gemMarkers: true, pave: true,
+    subCenter: '#0b0b0c', subRing: '#0b0b0c', subRingPrint: '#efc3ad', subPrint: '#efc3ad',
+    swatch: ['#0b0b0c', '#e05a8c'],
   },
   gold: {
     id: 'gold', name: 'Gold green', note: 'Yellow gold, green sunray dial, gold bezel',
@@ -70,5 +70,8 @@ export const PARTS = {
   rotor: { name: 'Oscillating rotor', desc: 'A half-moon weight on a ball bearing. Gravity swings it as the wrist moves, and it winds the mainspring in both directions.', try: 'Rotate the watch and it swings under gravity. Click it to give it a spin.' },
   caseback: { name: 'Screw-down caseback', desc: 'Its fluted edge takes a special tool. Screwed down, it seals the watch to 100 metres.' },
   bracelet: { name: 'Three-link bracelet', desc: 'Solid links with brushed outer links and polished centre links, attached to the lugs by solid end links.' },
+  gemBezel: { name: 'Baguette gem bezel', desc: 'Thirty-six baguette-cut sapphires and rubies, each cut to a slight trapezoid and graded through the spectrum, set edge to edge in rose gold. They replace the tachymeter scale on this model.' },
+  gemMarkers: { name: 'Gem hour markers', desc: 'Baguette-cut sapphires in gold settings, coloured to continue the rainbow from the bezel.' },
+  pave: { name: 'Diamond-set lugs and crown guards', desc: 'Hundreds of small round brilliant-cut diamonds set into the lugs and crown guards. Turn the watch to catch their fire.' },
   clasp: { name: 'Folding safety clasp', desc: 'A folding clasp with a safety lever against accidental opening and a hidden extension link for comfort.' },
 };

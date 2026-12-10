@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as G from './geo.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './textures.js';
 import { SUB } from './parts.js';
 
@@ -11,7 +12,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const DS = THREE.DoubleSide;
 
 function makeMaterials(v, tex) {
-  const metal = v.metal === 'gold' ? 0xe9c27a : 0xe3e5e8;
+  const metal = v.metal === 'gold' ? 0xe9c27a : v.metal === 'rose' ? 0xeab39d : 0xe3e5e8;
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const phys = (o) => new THREE.MeshPhysicalMaterial(o);
   const M = {
@@ -32,7 +33,9 @@ function makeMaterials(v, tex) {
     rotor: std({ color: 0xffffff, metalness: 1, roughness: 0.28, map: tex.rotor }),
     spacer: std({ color: 0x2b2d31, metalness: 0.2, roughness: 0.6, side: DS }),
   };
-  M.bezelTop = v.bezel === 'ceramic'
+  M.bezelTop = v.bezel === 'gems'
+    ? std({ color: metal, metalness: 1, roughness: 0.14 })
+    : v.bezel === 'ceramic'
     ? phys({ map: tex.bezel, roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 })
     : std({ map: tex.bezel, color: 0xffffff, metalness: 1, roughness: 0.2 });
   M.sub = {};
@@ -41,6 +44,51 @@ function makeMaterials(v, tex) {
   }
   return M;
 }
+
+// Gem material: refracting, with colour dispersion ("fire").
+function gemMat(color, ior = 1.77, dispersion = 0.6) {
+  const c = new THREE.Color(color);
+  return new THREE.MeshPhysicalMaterial({
+    color: c, metalness: 0, roughness: 0, transmission: 1, thickness: 0.9, ior, dispersion,
+    attenuationColor: c, attenuationDistance: 1.2, specularIntensity: 1, envMapIntensity: 2.6, flatShading: true,
+  });
+}
+
+// Faceted solid from stacked 4-corner rings: each ring is [[x, y] x4, z]. Flat-shaded facets.
+function facetGeo(rings) {
+  const pos = [];
+  const tri = (a, b, c) => pos.push(...a, ...b, ...c);
+  const P = rings.map(([pts, z]) => pts.map(([x, y]) => [x, y, z]));
+  for (let r = 0; r < P.length - 1; r++) {
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      tri(P[r][i], P[r][j], P[r + 1][j]);
+      tri(P[r][i], P[r + 1][j], P[r + 1][i]);
+    }
+  }
+  const top = P.at(-1), bot = P[0];
+  tri(top[0], top[1], top[2]); tri(top[0], top[2], top[3]);
+  tri(bot[0], bot[2], bot[1]); tri(bot[0], bot[3], bot[2]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+// Step-cut baguette, trapezoidal if wIn != wOut (y runs along the length).
+function baguetteGeo(wIn, wOut, len, h) {
+  const ring = (inset, z) => [[[-wIn / 2 + inset, -len / 2 + inset], [wIn / 2 - inset, -len / 2 + inset], [wOut / 2 - inset, len / 2 - inset], [-wOut / 2 + inset, len / 2 - inset]], z];
+  return facetGeo([ring(0, -h * 0.6), ring(0, 0), ring(0.12, h * 0.55), ring(Math.min(wIn, len) * 0.2, h)]);
+}
+// Small round brilliant for pavé.
+function brilliantGeo(r) {
+  const crown = new THREE.CylinderGeometry(r * 0.55, r, r * 0.45, 8).rotateX(Math.PI / 2).translate(0, 0, r * 0.22);
+  const pav = new THREE.CylinderGeometry(r, 0.01, r * 0.7, 8).rotateX(Math.PI / 2).translate(0, 0, -r * 0.35);
+  const g = mergeGeometries([crown.toNonIndexed(), pav.toNonIndexed()]);
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
+}
+const rainbow = (f) => new THREE.Color().setHSL((f * 0.92) % 1, 0.92, 0.5);
 
 export function buildWatch(v) {
   const tex = {
@@ -87,32 +135,74 @@ export function buildWatch(v) {
   mesh(caseL, G.lathe([
     [[14.7, -4.4], [18.0, -4.4]],
     [[18.0, -4.4], [19.0, -4.15], [19.65, -3.5], [19.95, -2.5], [20, -1.6]],
-    [[20, -1.6], [20, 1.7]],
+    [[20, -1.6], [20.12, -0.3], [20.12, 0.5], [20, 1.7]],
     [[20, 1.7], [19.9, 2.6], [19.55, 3.25], [18.7, 3.8]],
     [[18.7, 3.8], [15.4, 3.8]],
     [[15.4, 3.8], [14.7, 3.25]],
     [[14.7, 3.25], [14.7, -4.4]],
   ]), M.polished, 'case');
 
+  // Lugs: the top droops in a long curve toward the wrist, with a rounded tip and soft bevelled edges.
   const lugGeo = (sy) => {
     const s = new THREE.Shape();
-    const P = [[13.5, -3.9], [21.2, -3.3], [23.2, -2.7], [23.7, -1.9], [23.6, -0.7], [22.8, 0.4], [19.5, 1.9], [16, 2.7], [13.5, 2.9]];
-    P.forEach(([y, z], i) => (i ? s.lineTo(sy * y, z) : s.moveTo(sy * y, z)));
+    const m = (y, z) => [sy * y, z];
+    s.moveTo(...m(13.5, -3.7));
+    s.lineTo(...m(20.5, -3.3));
+    s.quadraticCurveTo(...m(23.2, -3.1), ...m(23.65, -2.1));
+    s.quadraticCurveTo(...m(24.0, -0.9), ...m(23.2, -0.35));
+    s.quadraticCurveTo(...m(20.6, 1.2), ...m(17.2, 2.5));
+    s.quadraticCurveTo(...m(15.2, 3.05), ...m(13.5, 3.05));
     s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 2.4, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.35, bevelSegments: 3, curveSegments: 8 });
-    g.translate(0, 0, -1.2);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 2.1, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.45, bevelSegments: 5, curveSegments: 20 });
+    g.translate(0, 0, -1.05);
     g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1));
     return g;
   };
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) mesh(caseL, lugGeo(sy), M.brushed, 'case', [sx * 11.55, 0, 0]);
+  const lugs = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) lugs.push(mesh(caseL, lugGeo(sy), M.brushed, 'case', [sx * 11.65, 0, 0]));
+  const guards = [];
 
-  // Crown guards.
+  // Crown guards: shark-fin shoulders that grow out of the flank and wrap around the crown.
   for (const sy of [-1, 1]) {
     const s = new THREE.Shape();
-    const P = [[19.4, 3.1], [21.7, 3.2], [22.3, 3.8], [22.0, 4.8], [19.4, 6.0]];
-    P.forEach(([x, y], i) => (i ? s.lineTo(x, sy * y) : s.moveTo(x, sy * y)));
+    s.moveTo(18.9, sy * 3.0);
+    s.lineTo(21.0, sy * 3.1);
+    s.quadraticCurveTo(22.45, sy * 3.2, 22.35, sy * 4.2);
+    s.quadraticCurveTo(22.15, sy * 5.5, 19.0, sy * 7.0);
     s.closePath();
-    mesh(caseL, G.extrude(s, 3.8, { bevel: 0.3, curve: 8 }), M.polished, 'case', [0, 0, -0.4]);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 2.9, bevelEnabled: true, bevelThickness: 0.55, bevelSize: 0.4, bevelSegments: 5, curveSegments: 20 });
+    g.translate(0, 0, -1.45);
+    guards.push(mesh(caseL, g, M.polished, 'case', [0, 0, -0.25]));
+  }
+  // Pavé diamonds on the lugs and crown guards: drop a grid onto their top surfaces.
+  if (v.pave) {
+    const caster = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, 0, -1);
+    const spots = [];
+    const sow = (targets, x0, x1, y0, y1, ok) => {
+      for (let x = x0; x <= x1; x += 0.66) for (let y = y0; y <= y1; y += 0.62) {
+        caster.set(new THREE.Vector3(x + ((Math.round(y / 0.62) % 2) * 0.33), y, 20), down);
+        const h = caster.intersectObjects(targets, false)[0];
+        if (h && h.face.normal.z > 0.45 && ok(h.point)) spots.push([h.point, h.face.normal.clone()]);
+      }
+    };
+    caseL.updateMatrixWorld(true);
+    for (const L of lugs) {
+      const cx = L.position.x;
+      sow([L], cx - 1.25, cx + 0.95, -24, 24, (p) => Math.hypot(p.x, p.y) > 20.4 && Math.abs(p.y) < 23.4);
+    }
+    sow(guards, 19.6, 22.2, -7, 7, (p) => Math.abs(p.y) > 3.3 && p.x > 19.9);
+    const inst = new THREE.InstancedMesh(brilliantGeo(0.3), gemMat(0xffffff, 2.42, 1.0), spots.length);
+    const q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), zAx = new THREE.Vector3(0, 0, 1);
+    spots.forEach(([p, n], i) => {
+      q.setFromUnitVectors(zAx, n);
+      m4.compose(p.clone().addScaledVector(n, 0.02), q, one);
+      inst.setMatrixAt(i, m4);
+    });
+    inst.userData.part = 'pave';
+    inst.userData.base = inst.material;
+    caseL.add(inst);
+    pick.push(inst);
   }
   mesh(caseL, G.cylX(1.45, 2.0), M.polished, 'case', [20.6, 0, 0]);
   mesh(caseL, G.lathe([[[14.2, 2.25], [15.3, 3.78]]]), M.matte, 'flange');
@@ -150,6 +240,16 @@ export function buildWatch(v) {
     [[19.6, 3.85], [15.3, 3.85]],
   ]), M.polished, 'bezel');
   mesh(bezL, new THREE.RingGeometry(15.6, 19.45, 192, 1), M.bezelTop, 'bezel', [0, 0, 5.465]);
+  if (v.bezel === 'gems') {
+    // 36 trapezoid baguettes, graded through the spectrum, set edge to edge.
+    const n = 36, rIn = 15.85, rOut = 19.15, gap = 0.32;
+    const geo = baguetteGeo((TAU * rIn) / n - gap, (TAU * rOut) / n - gap, rOut - rIn, 0.75);
+    for (let i = 0; i < n; i++) {
+      const gi = group(bezL, 0, 0, 5.5);
+      gi.rotation.z = -((i + 0.5) / n) * TAU;
+      mesh(gi, geo, gemMat(rainbow(i / n)), 'gemBezel', [0, (rIn + rOut) / 2, 0]);
+    }
+  }
 
   // ---------- Crystal ----------
   const cryL = layer('crystal', V(0, 0, 50));
@@ -197,6 +297,12 @@ export function buildWatch(v) {
   for (const h of [1, 2, 4, 5, 7, 8, 10, 11, 12]) {
     const gi = group(dialL, 0, 0, 2.2);
     gi.rotation.z = (-h / 12) * TAU;
+    if (v.gemMarkers) {
+      // Baguette sapphire markers in gold settings, coloured to match the bezel.
+      mesh(gi, rbox(1.35, 2.7, 0.35, 0.1), M.polished, 'gemMarkers', [0, 11.7, 0.18]);
+      mesh(gi, baguetteGeo(0.95, 0.95, 2.3, 0.45), gemMat(rainbow(h / 12 % 1)), 'gemMarkers', [0, 11.7, 0.62]);
+      continue;
+    }
     const w = h === 12 ? 1.55 : 0.95;
     mesh(gi, rbox(w, 2.3, 0.4, 0.12), M.polished, 'indices', [0, 11.75, 0.2]);
     mesh(gi, rbox(w * 0.46, 1.8, 0.1, 0.04), M.lume, 'indices', [0, 11.75, 0.42]);
@@ -356,33 +462,65 @@ export function buildWatch(v) {
   mesh(cbL, new THREE.TorusGeometry(9, 0.08, 8, 128), M.brushed, 'caseback', [0, 0, -6.42]);
 
   // ---------- Bracelet ----------
+  // A link is a domed cross-section swept along its length, with rounded ends.
+  const linkCache = new Map();
+  const linkGeo = (w, len, h, dome) => {
+    const key = [w, len, h, dome].map((n) => n.toFixed(2)).join();
+    if (linkCache.has(key)) return linkCache.get(key);
+    const r = Math.min(0.35, w / 4);
+    const shp = new THREE.Shape();
+    shp.moveTo(-w / 2 + r, 0);
+    shp.lineTo(w / 2 - r, 0);
+    shp.quadraticCurveTo(w / 2, 0, w / 2, r);
+    shp.lineTo(w / 2, h * 0.62);
+    shp.absellipse(0, h * 0.62, w / 2, h * 0.38 + dome, 0, Math.PI, false);
+    shp.lineTo(-w / 2, r);
+    shp.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
+    const bev = 0.22;
+    const g = new THREE.ExtrudeGeometry(shp, { depth: len - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: 0.12, bevelSegments: 4, curveSegments: 18 });
+    g.translate(0, -(h + dome) / 2, -(len - 2 * bev) / 2);
+    g.rotateX(Math.PI / 2);
+    linkCache.set(key, g);
+    return g;
+  };
+  // The bracelet follows a wrist-shaped loop from each lug end round to the clasp under the wrist.
+  const loop = new THREE.CatmullRomCurve3([
+    [22.6, -1.0], [27.2, -3.6], [30.6, -9.5], [31.4, -17.5], [29.0, -26.5], [22.0, -33.4], [12.0, -37.4], [0, -38.6],
+  ].map(([y, z]) => new THREE.Vector3(0, y, z)), false, 'centripetal');
+  const loopLen = loop.getLength();
+  const claspHalf = 9.5, Lk = 3.7;
+  const nLinks = Math.floor((loopLen - claspHalf) / Lk);
   for (const s of [1, -1]) {
     const bl = layer(s > 0 ? 'braceletTop' : 'braceletBottom', V(0, s * 18, 0));
     layers.at(-1).hideAt = 0.55;
-    let y = 22.6, z = -1.0, phi = -0.3;
-    const Lk = 3.6, n = 10;
     mesh(bl, G.cylX(0.45, 20.2, 12), M.brushed, 'bracelet', [0, s * 22.4, -1.0]);
-    for (let i = 0; i < n; i++) {
-      const dy = Math.cos(phi), dz = Math.sin(phi);
-      const cy = y + (dy * Lk) / 2, cz = z + (dz * Lk) / 2;
-      const g = group(bl, 0, s * cy, cz);
-      g.rotation.x = s > 0 ? phi : Math.PI - phi;
-      const w = 20.2 - i * 0.32;
+    for (let i = 0; i < nLinks; i++) {
+      const u = ((i + 0.5) * Lk) / loopLen;
+      const p = loop.getPointAt(u), t = loop.getTangentAt(u);
+      const g = group(bl, 0, s * p.y, p.z);
+      g.rotation.x = s > 0 ? Math.atan2(t.z, t.y) : Math.atan2(-t.z, t.y);
+      const w = Math.max(16.2, 20.2 - i * 0.42);
       if (i === 0) {
-        mesh(g, rbox(w, Lk - 0.15, 2.9, 0.5), M.brushed, 'bracelet');
-      } else {
-        const cw = w * 0.34, ow = (w - cw - 0.3) / 2;
-        mesh(g, rbox(cw, Lk - 0.2, 2.5, 0.45), M.polished, 'bracelet');
-        for (const sx of [-1, 1]) mesh(g, rbox(ow, Lk - 0.2, 2.7, 0.5), M.brushed, 'bracelet', [sx * (cw / 2 + 0.15 + ow / 2), 0, 0]);
+        // Solid end link: one piece that fills the gap to the case, with the centre ridge carried through.
+        mesh(g, linkGeo(w, Lk - 0.1, 2.6, 0.15), M.brushed, 'bracelet');
+        mesh(g, linkGeo(w * 0.34, Lk - 0.4, 0.6, 0.3), M.polished, 'bracelet', [0, 0, 1.45]);
+        continue;
       }
-      y += dy * Lk; z += dz * Lk; phi -= 0.2;
+      const len = Lk - 0.22;
+      const cw = w * 0.34, ow = (w - cw - 0.24) / 2;
+      // Polished centre link sits proud of the brushed outer links, with a fuller dome.
+      mesh(g, linkGeo(cw, len, 2.4, 0.45), M.polished, 'bracelet', [0, 0, 0.22]);
+      for (const sx of [-1, 1]) mesh(g, linkGeo(ow, len, 2.4, 0.12), M.brushed, 'bracelet', [sx * (cw / 2 + 0.12 + ow / 2), 0, 0]);
     }
     if (s < 0) {
-      const dy = Math.cos(phi), dz = Math.sin(phi);
-      const g = group(bl, 0, s * (y + dy * 3.6), z + dz * 3.6);
-      g.rotation.x = Math.PI - phi;
-      mesh(g, rbox(16.8, 7.2, 3.2, 0.7), M.brushed, 'clasp');
-      mesh(g, rbox(6.5, 6.2, 0.3, 0.12), M.polished, 'clasp', [0, 0, 1.6]);
+      // Folding safety clasp under the wrist: brushed cover, polished centre, and a hinged safety lever.
+      const end = loop.getPointAt(1);
+      const g = group(bl, 0, 0, end.z);
+      g.rotation.x = Math.PI;
+      mesh(g, linkGeo(16.6, claspHalf * 2, 2.8, 0.3), M.brushed, 'clasp');
+      mesh(g, linkGeo(5.8, claspHalf * 2 - 1.2, 0.5, 0.25), M.polished, 'clasp', [0, 0, 1.6]);
+      mesh(g, linkGeo(11.0, 6.0, 0.55, 0.2), M.polished, 'clasp', [0, -claspHalf + 3.4, 1.75]);
+      mesh(g, G.cylX(0.35, 16.0, 12), M.polished, 'clasp', [0, -claspHalf + 0.4, 1.2]);
     }
   }
 
@@ -400,7 +538,7 @@ export function buildWatch(v) {
   return {
     root, layers, pick, A, M,
     setLume(on) {
-      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : works.has(m) ? 2.4 : face.has(m) ? 0.7 : 1.5;
+      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : m.transmission === 1 ? 2.6 : works.has(m) ? 2.4 : face.has(m) ? 0.7 : 1.5;
       M.lume.emissiveIntensity = on ? 4 : 0.03;
       M.lume.color.set(on ? 0x335544 : 0xeef2e6);
       M.jewel.emissiveIntensity = on ? 0.05 : 0.5;

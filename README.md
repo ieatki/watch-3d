@@ -18,7 +18,9 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
   bridges with Côtes de Genève, perlage mainplate, jewels and a rotor that swings under gravity as you
   turn the watch and winds the ratchet.
 - **Click any part** for its name and what it does. Hover shows the name.
-- **Three looks:** Panda (steel, white dial, black ceramic bezel, the default), Black, and Gold green.
+- **Three looks:** Panda (steel, white dial, black ceramic bezel, the default), Rainbow (rose gold, 36 baguette gems graded through the spectrum on the bezel, gem hour markers and diamond-set lugs and crown guards, with refraction and dispersion), and Gold green.
+- **Face on** and **Reset view** buttons above the watch (F and 0 keys).
+- **Three-link bracelet** that closes in a full loop, with solid end links and a folding safety clasp.
 - **Remove parts** (T): while it's on, every part you click lifts out into a parts tray along the bottom, with a picture of it. Click it in the tray to put it back, or use Put all back.
 - **See-through mode** (X) fades the case, dial and caseback so you can watch the movement run inside.
 - **Lume mode** darkens the room so the hands and markers glow.
@@ -37,7 +39,7 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
 
 ## Run it
 
-It is a static site with no build step. three.js 0.160.0 is vendored in `vendor/three` (MIT licence).
+It is a static site with no build step. three.js 0.170.0 is vendored in `vendor/three` (MIT licence).
 
 ```sh
 python3 -m http.server 8000

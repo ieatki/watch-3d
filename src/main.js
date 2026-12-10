@@ -42,6 +42,9 @@ const HOME = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32, 0.5, 0.0
 pivot.quaternion.copy(HOME);
 const EXPLODED = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.88, 0.05, 'XYZ'));
 let autoPose = true;
+// When set, the watch eases round to this orientation (Face on / Reset view).
+let orientGoal = null;
+const FACE_ON = new THREE.Quaternion();
 
 // ---------- State ----------
 let watch = null;
@@ -281,6 +284,7 @@ let drag = null, vel = { x: 0, y: 0 }, pinchD = 0, hoverXY = null;
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
 function rotateBy(dx, dy) {
   autoPose = false;
+  orientGoal = null;
   q.setFromAxisAngle(AY, dx * 0.006); pivot.quaternion.premultiply(q);
   q.setFromAxisAngle(AX, dy * 0.006); pivot.quaternion.premultiply(q);
 }
@@ -443,7 +447,8 @@ $('ghostBtn').addEventListener('click', () => {
   paintSelection();
   if (ghost) flash('See-through: the case, dial and caseback fade so you can watch the movement run.');
 });
-$('viewBtn').addEventListener('click', () => { autoPose = true; pivot.quaternion.copy(HOME); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
+$('faceBtn').addEventListener('click', () => { autoPose = false; vel = { x: 0, y: 0 }; orientGoal = FACE_ON.clone(); resetFocus(); });
+$('viewBtn').addEventListener('click', () => { autoPose = true; orientGoal = HOME.clone(); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
 $('infoClose').addEventListener('click', () => select(null));
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
@@ -458,6 +463,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowDown') { autoPose = false; rotateBy(0, 20); }
   else if (e.key === '+' || e.key === '=') setZoom(zoomT / 1.4);
   else if (e.key === '-' || e.key === '_') setZoom(zoomT * 1.4);
+  else if (e.key === 'f' || e.key === 'F') $('faceBtn').click();
+  else if (e.key === '0') $('viewBtn').click();
   else if (e.key === 'Escape') select(null);
 });
 
@@ -500,7 +507,10 @@ function frame(now) {
     if (L.hideAt) L.g.visible = e < L.hideAt;
   }
   // Until the viewer takes over, swing to a side-on view as the watch opens up.
-  if (autoPose && !drag) pivot.quaternion.slerpQuaternions(HOME, EXPLODED, e);
+  if (orientGoal) {
+    pivot.quaternion.slerp(orientGoal, Math.min(1, dt * 7));
+    if (pivot.quaternion.angleTo(orientGoal) < 0.002) { pivot.quaternion.copy(orientGoal); orientGoal = null; }
+  } else if (autoPose && !drag) pivot.quaternion.slerpQuaternions(HOME, EXPLODED, e);
 
   // Camera distance: fit the watch (and its exploded stack) to the viewport.
   const fov = THREE.MathUtils.degToRad(camera.fov);
