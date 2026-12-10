@@ -138,9 +138,9 @@ export function subdialTexture(v, kind) {
   g.fillStyle = v.subCenter;
   g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
   // Snailed (concentric) finish.
-  for (let i = 0, r = 0.15; r < 3.05; r += 0.045, i++) {
-    g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
-    g.lineWidth = 0.025;
+  for (let i = 0, r = 0.15; r < 3.05; r += 0.07, i++) {
+    g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)';
+    g.lineWidth = 0.035;
     g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
   }
   // Contrasting outer ring.

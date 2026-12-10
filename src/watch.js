@@ -20,8 +20,8 @@ function makeMaterials(v, tex) {
     matte: std({ color: metal, metalness: 1, roughness: 0.5, side: DS }),
     hand: std({ color: metal, metalness: 1, roughness: 0.14 }),
     lume: std({ color: 0xeef2e6, roughness: 0.6, emissive: 0x6dffc0, emissiveIntensity: 0.03 }),
-    dial: phys({ map: tex.dial, roughness: v.gloss ? 0.12 : v.sunburst ? 0.35 : 0.55, metalness: v.sunburst ? 0.3 : 0, clearcoat: v.gloss ? 1 : 0.3, clearcoatRoughness: 0.08 }),
-    crystal: phys({ color: 0xffffff, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.1, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 }),
+    dial: phys({ map: tex.dial, roughness: v.gloss ? 0.3 : v.sunburst ? 0.42 : 0.7, metalness: v.sunburst ? 0.25 : 0, clearcoat: v.gloss ? 0.35 : 0, clearcoatRoughness: 0.25, specularIntensity: 0.4 }),
+    crystal: phys({ color: 0xffffff, metalness: 0, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false, specularIntensity: 0.25, envMapIntensity: 0.35 }),
     plate: std({ color: 0xe4e7ea, metalness: 1, roughness: 0.28, map: tex.perlage }),
     bridge: std({ color: 0xeceef0, metalness: 1, roughness: 0.22, map: tex.cotes }),
     wheel: std({ color: 0xe8b27c, metalness: 1, roughness: 0.22 }),
@@ -37,7 +37,7 @@ function makeMaterials(v, tex) {
     : std({ map: tex.bezel, color: 0xffffff, metalness: 1, roughness: 0.2 });
   M.sub = {};
   for (const k of Object.keys(SUB)) {
-    M.sub[k] = phys({ map: tex.sub[k], roughness: v.gloss ? 0.2 : 0.45, metalness: v.sunburst ? 0.25 : 0, clearcoat: 0.4 });
+    M.sub[k] = phys({ map: tex.sub[k], roughness: v.gloss ? 0.35 : 0.65, metalness: v.sunburst ? 0.2 : 0, clearcoat: 0, specularIntensity: 0.4 });
   }
   return M;
 }
@@ -389,6 +389,7 @@ export function buildWatch(v) {
   const materials = new Set();
   pick.forEach((m) => materials.add(m.material));
   // Movement parts get extra reflected light so the works read clearly inside the case.
+  const face = new Set([M.dial, M.hand, M.lume, ...Object.values(M.sub)]);
   const works = new Set([M.plate, M.bridge, M.wheel, M.steel, M.darkSteel, M.blue, M.rotor, M.jewel]);
   // Parts that fade out in see-through mode, so you can look into the movement.
   const ghostMats = new Set([M.polished, M.brushed, M.matte, M.bezelTop, M.dial, M.crystal, M.spacer, M.plate, ...Object.values(M.sub)]);
@@ -399,7 +400,7 @@ export function buildWatch(v) {
   return {
     root, layers, pick, A, M,
     setLume(on) {
-      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : works.has(m) ? 2.4 : 1.5;
+      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : works.has(m) ? 2.4 : face.has(m) ? 0.7 : 1.5;
       M.lume.emissiveIntensity = on ? 4 : 0.03;
       M.lume.color.set(on ? 0x335544 : 0xeef2e6);
       M.jewel.emissiveIntensity = on ? 0.05 : 0.5;

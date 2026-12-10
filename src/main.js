@@ -30,7 +30,9 @@ const rim = new THREE.DirectionalLight(0xbfd4ff, 0.9);
 rim.position.set(-90, 30, -80);
 const fill = new THREE.HemisphereLight(0xffffff, 0x202024, 0.35);
 // A soft lamp that rides with the camera, like a watchmaker's loupe light, so the works are lit from your view.
-const loupe = new THREE.PointLight(0xfff6ea, 1.3, 0, 0);
+// Set above and to the side of the view so it never bounces straight back off the dial or crystal.
+const loupe = new THREE.PointLight(0xfff6ea, 1.1, 0, 0);
+loupe.position.set(-70, 90, 10);
 camera.add(loupe);
 scene.add(key, rim, fill, camera);
 
@@ -427,7 +429,7 @@ $('lumeBtn').addEventListener('click', () => {
   document.body.classList.toggle('lume', lume);
   watch.setLume(lume);
   const k = lume ? 0.06 : 1;
-  key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k; loupe.intensity = 1.3 * k;
+  key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k; loupe.intensity = 1.1 * k;
 });
 $('removeBtn').addEventListener('click', () => setRemoveMode(!removeMode));
 $('restoreAll').addEventListener('click', () => { removed.clear(); applyRemoved(); renderTray(); });
