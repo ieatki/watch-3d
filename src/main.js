@@ -29,7 +29,10 @@ key.position.set(60, 90, 120);
 const rim = new THREE.DirectionalLight(0xbfd4ff, 0.9);
 rim.position.set(-90, 30, -80);
 const fill = new THREE.HemisphereLight(0xffffff, 0x202024, 0.35);
-scene.add(key, rim, fill);
+// A soft lamp that rides with the camera, like a watchmaker's loupe light, so the works are lit from your view.
+const loupe = new THREE.PointLight(0xfff6ea, 1.3, 0, 0);
+camera.add(loupe);
+scene.add(key, rim, fill, camera);
 
 const pivot = new THREE.Group();
 scene.add(pivot);
@@ -46,7 +49,7 @@ const ZMIN = 0.035, ZMAX = 1.6;
 // Camera focus: a point fixed to one part of the watch, so the view follows it as you rotate or explode.
 const focus = { obj: null, p: new THREE.Vector3(), world: new THREE.Vector3(), goal: new THREE.Vector3() };
 let lastClick = { t: 0, x: 0, y: 0 };
-let lume = false;
+let lume = false, ghost = false;
 const chrono = { running: false, start: 0, acc: 0, fly: null };
 const anim = { colA: 0, colT: 0, hammer: 0, opPulse: 0, pressTop: 0, pressBot: 0, crownOut: 0, crownT: 0, crownSpin: 0, hackAt: 0 };
 const rotor = { a: Math.PI, w: 0 };
@@ -82,6 +85,7 @@ function setVariant(id) {
   watch = buildWatch(VARIANTS[id]);
   pivot.add(watch.root);
   watch.setLume(lume);
+  watch.setGhost(ghost);
   paintSelection();
   document.querySelectorAll('.variant').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
   $('variantNote').textContent = VARIANTS[id].note;
@@ -168,6 +172,7 @@ function pickAt(x, y) {
   for (let i = 0; i < hits.length; i++) {
     const part = hits[i].object.userData.part;
     if (part === 'crystal' && explode < 0.4 && i < hits.length - 1) continue;
+    if (watch.isGhost(part)) continue;
     return part;
   }
   return null;
@@ -284,7 +289,7 @@ function focusOn(x, y) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(watch.pick, false).find((h) => h.object.userData.part !== 'crystal' || explode > 0.4);
+  const hit = ray.intersectObjects(watch.pick, false).find((h) => (h.object.userData.part !== 'crystal' || explode > 0.4) && !watch.isGhost(h.object.userData.part));
   if (!hit) return;
   setFocusWorld(layerOf(hit.object), hit.point);
   setZoom(Math.min(zoomT, 0.14));
@@ -327,7 +332,16 @@ $('lumeBtn').addEventListener('click', () => {
   document.body.classList.toggle('lume', lume);
   watch.setLume(lume);
   const k = lume ? 0.06 : 1;
-  key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k;
+  key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k; loupe.intensity = 1.3 * k;
+});
+$('ghostBtn').addEventListener('click', () => {
+  ghost = !ghost;
+  $('ghostBtn').setAttribute('aria-pressed', String(ghost));
+  for (const m of hiCache.values()) m.dispose();
+  hiCache.clear();
+  watch.setGhost(ghost);
+  paintSelection();
+  if (ghost) flash('See-through: the case, dial and caseback fade so you can watch the movement run.');
 });
 $('viewBtn').addEventListener('click', () => { autoPose = true; pivot.quaternion.copy(HOME); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
 $('infoClose').addEventListener('click', () => select(null));
@@ -335,6 +349,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.key === ' ') { e.preventDefault(); startStop(); }
   else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 'x' || e.key === 'X') $('ghostBtn').click();
   else if (e.key === 'e' || e.key === 'E') setExplode(explodeT > 0.5 ? 0 : 1);
   else if (e.key === 'ArrowLeft') { autoPose = false; rotateBy(-20, 0); }
   else if (e.key === 'ArrowRight') { autoPose = false; rotateBy(20, 0); }

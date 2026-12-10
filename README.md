@@ -19,6 +19,7 @@ Its look and complications follow the classic steel-and-ceramic racing chronogra
   turn the watch and winds the ratchet.
 - **Click any part** for its name and what it does. Hover shows the name.
 - **Three looks:** Panda (steel, white dial, black ceramic bezel, the default), Black, and Gold green.
+- **See-through mode** (X) fades the case, dial and caseback so you can watch the movement run inside.
 - **Lume mode** darkens the room so the hands and markers glow.
 
 ## Controls

@@ -35,6 +35,7 @@ button:hover{background:rgba(255,255,255,.12)}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #startBtn{background:var(--accent);border-color:transparent;color:#fff}
 #startBtn[aria-pressed=true]{background:#fff;color:#111}
+#ghostBtn[aria-pressed=true]{background:#1f2a40;border-color:#7da2ff;color:#dbe6ff}
 #lumeBtn[aria-pressed=true]{background:#1d3b33;border-color:#5fe0b0;color:#c6ffe8}
 .variants{display:grid;gap:8px}
 .variant{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 12px}
@@ -115,18 +116,19 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
       <button id="zoomIn" aria-label="Zoom in">+</button>
     </div>
     <div class="row">
+      <button id="ghostBtn" aria-pressed="false">See-through</button>
       <button id="lumeBtn" aria-pressed="false">Lume</button>
+    </div>
+    <div class="row" style="margin-top:8px">
       <button id="viewBtn">Reset view</button>
     </div>
   </section>
   <section>
     <p class="clock">Local time <b id="clock">–</b></p>
     <ul class="keys">
-      <li>Space starts and stops, R resets</li>
-      <li>E explodes, arrow keys rotate</li>
-      <li>Ctrl, Alt or ⌘ + scroll zooms toward the cursor, + and − too</li>
-      <li>Double-click a part to fly in, right-drag or Shift-drag pans</li>
-      <li>On touch: pinch explodes, double-tap flies in</li>
+      <li>Ctrl or ⌘ + scroll zooms to the cursor</li>
+      <li>Double-click flies in, right-drag pans</li>
+      <li>Keys: Space, R, E, X, + and −, arrows</li>
     </ul>
   </section>
 </aside>

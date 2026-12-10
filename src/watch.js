@@ -22,10 +22,10 @@ function makeMaterials(v, tex) {
     lume: std({ color: 0xeef2e6, roughness: 0.6, emissive: 0x6dffc0, emissiveIntensity: 0.03 }),
     dial: phys({ map: tex.dial, roughness: v.gloss ? 0.12 : v.sunburst ? 0.35 : 0.55, metalness: v.sunburst ? 0.3 : 0, clearcoat: v.gloss ? 1 : 0.3, clearcoatRoughness: 0.08 }),
     crystal: phys({ color: 0xffffff, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.1, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 }),
-    plate: std({ color: 0xd6d9dd, metalness: 1, roughness: 0.34, map: tex.perlage }),
-    bridge: std({ color: 0xe0e3e6, metalness: 1, roughness: 0.26, map: tex.cotes }),
-    wheel: std({ color: 0xdba673, metalness: 1, roughness: 0.26 }),
-    steel: std({ color: 0xc9cdd3, metalness: 1, roughness: 0.2 }),
+    plate: std({ color: 0xe4e7ea, metalness: 1, roughness: 0.28, map: tex.perlage }),
+    bridge: std({ color: 0xeceef0, metalness: 1, roughness: 0.22, map: tex.cotes }),
+    wheel: std({ color: 0xe8b27c, metalness: 1, roughness: 0.22 }),
+    steel: std({ color: 0xdadde2, metalness: 1, roughness: 0.18 }),
     darkSteel: std({ color: 0x55585e, metalness: 1, roughness: 0.4 }),
     blue: std({ color: 0x2f55d4, metalness: 1, roughness: 0.25 }),
     jewel: phys({ color: 0xb3102e, metalness: 0, roughness: 0.05, clearcoat: 1, emissive: 0x3a0010, emissiveIntensity: 0.5 }),
@@ -85,18 +85,18 @@ export function buildWatch(v) {
   // ---------- Case ----------
   const caseL = layer('case', V(0, 0, 0));
   mesh(caseL, G.lathe([
-    [[14.7, -4.9], [18.4, -4.9]],
-    [[18.4, -4.9], [19.3, -4.55], [19.85, -3.7], [20, -2.6]],
-    [[20, -2.6], [20, 2.2]],
-    [[20, 2.2], [19.85, 3.05], [19.35, 3.55], [18.7, 3.8]],
+    [[14.7, -4.4], [18.0, -4.4]],
+    [[18.0, -4.4], [19.0, -4.15], [19.65, -3.5], [19.95, -2.5], [20, -1.6]],
+    [[20, -1.6], [20, 1.7]],
+    [[20, 1.7], [19.9, 2.6], [19.55, 3.25], [18.7, 3.8]],
     [[18.7, 3.8], [15.4, 3.8]],
     [[15.4, 3.8], [14.7, 3.25]],
-    [[14.7, 3.25], [14.7, -4.9]],
+    [[14.7, 3.25], [14.7, -4.4]],
   ]), M.polished, 'case');
 
   const lugGeo = (sy) => {
     const s = new THREE.Shape();
-    const P = [[13.5, -4.3], [21.2, -3.6], [23.2, -2.9], [23.7, -2.0], [23.6, -0.7], [22.8, 0.4], [19.5, 1.9], [16, 2.7], [13.5, 2.9]];
+    const P = [[13.5, -3.9], [21.2, -3.3], [23.2, -2.7], [23.7, -1.9], [23.6, -0.7], [22.8, 0.4], [19.5, 1.9], [16, 2.7], [13.5, 2.9]];
     P.forEach(([y, z], i) => (i ? s.lineTo(sy * y, z) : s.moveTo(sy * y, z)));
     s.closePath();
     const g = new THREE.ExtrudeGeometry(s, { depth: 2.4, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.35, bevelSegments: 3, curveSegments: 8 });
@@ -217,8 +217,8 @@ export function buildWatch(v) {
   const mpL = layer('mainplate', V(0, 0, -11));
   mesh(mpL, G.extrude(G.circleShape(13.3), 1.3, { curve: 96 }), M.plate, 'mainplate', [0, 0, 0.65]);
   mesh(mpL, G.lathe([
-    [[13.3, -4.3], [14.65, -4.3]], [[14.65, -4.3], [14.65, 1.4]],
-    [[14.65, 1.4], [13.3, 1.4]], [[13.3, 1.4], [13.3, -4.3]],
+    [[13.3, -4.2], [14.65, -4.2]], [[14.65, -4.2], [14.65, 1.4]],
+    [[14.65, 1.4], [13.3, 1.4]], [[13.3, 1.4], [13.3, -4.2]],
   ]), M.spacer, 'movementRing');
 
   // ---------- Going train ----------
@@ -322,18 +322,18 @@ export function buildWatch(v) {
     mesh(brL, G.cylZ(0.5, 0.25, 24), M.polished, 'screws', [x, y, -3.45]);
     mesh(brL, new THREE.BoxGeometry(0.9, 0.12, 0.06), M.darkSteel, 'screws', [x, y, -3.58], a);
   }
-  A.ratchet = group(brL, 3.0, 4.25, -3.55);
+  A.ratchet = group(brL, 3.0, 4.25, -3.5);
   mesh(A.ratchet, G.gearGeo(40, 3.3, 0.25, { profile: 'ratchet', depth: 0.28 }), M.steel, 'winding');
-  mesh(A.ratchet, G.cylZ(0.7, 0.2, 24), M.polished, 'winding', [0, 0, -0.18]);
-  A.crownWheel = group(brL, 7.3, 4.0, -3.55);
+  mesh(A.ratchet, G.cylZ(0.7, 0.1, 24), M.polished, 'winding', [0, 0, -0.15]);
+  A.crownWheel = group(brL, 7.3, 4.0, -3.5);
   mesh(A.crownWheel, G.gearGeo(20, 1.0, 0.25), M.steel, 'winding');
-  mesh(A.crownWheel, G.cylZ(0.35, 0.2, 16), M.polished, 'winding', [0, 0, -0.18]);
+  mesh(A.crownWheel, G.cylZ(0.35, 0.1, 16), M.polished, 'winding', [0, 0, -0.15]);
 
   // ---------- Rotor ----------
   const roL = layer('rotor', V(0, 0, -47));
-  A.rotor = group(roL, 0, 0, -4.2);
+  A.rotor = group(roL, 0, 0, -3.9);
   mesh(A.rotor, G.extrude(G.sectorShape(12.9, 1.4, 0, Math.PI), 0.35, { curve: 96 }), M.rotor, 'rotor');
-  mesh(A.rotor, G.extrude(G.sectorShape(13.0, 10.6, 0.03, Math.PI - 0.03), 0.9, { curve: 96, bevel: 0.05 }), M.rotor, 'rotor', [0, 0, -0.4]);
+  mesh(A.rotor, G.extrude(G.sectorShape(13.0, 10.6, 0.03, Math.PI - 0.03), 0.62, { curve: 96, bevel: 0.05 }), M.rotor, 'rotor', [0, 0, -0.36]);
   mesh(A.rotor, G.cylZ(1.9, 0.8, 48), M.steel, 'rotor');
   mesh(A.rotor, G.cylZ(1.2, 0.9, 48), M.wheel, 'rotor');
   mesh(A.rotor, G.cylZ(0.6, 1.0, 24), M.polished, 'rotor');
@@ -341,19 +341,19 @@ export function buildWatch(v) {
   // ---------- Caseback ----------
   const cbL = layer('caseback', V(0, 0, -58));
   mesh(cbL, G.lathe([
-    [[0, -6.7], [12.5, -6.55], [16.4, -6.3]],
-    [[16.4, -6.3], [17.4, -5.75]],
-    [[17.4, -5.75], [17.4, -4.9]],
-    [[17.4, -4.9], [14.65, -4.9]],
-    [[14.65, -4.9], [14.65, -5.1]],
-    [[14.65, -5.1], [0, -5.1]],
+    [[0, -6.5], [12.5, -6.35], [16.2, -6.05]],
+    [[16.2, -6.05], [17.2, -5.4]],
+    [[17.2, -5.4], [17.2, -4.4]],
+    [[17.2, -4.4], [14.65, -4.4]],
+    [[14.65, -4.4], [14.65, -4.6]],
+    [[14.65, -4.6], [0, -4.6]],
   ]), M.polished, 'caseback');
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
-    const m = mesh(cbL, new THREE.BoxGeometry(0.5, 0.9, 0.8), M.darkSteel, 'caseback', [Math.cos(a) * 17.25, Math.sin(a) * 17.25, -5.4]);
+    const m = mesh(cbL, new THREE.BoxGeometry(0.5, 0.9, 0.8), M.darkSteel, 'caseback', [Math.cos(a) * 17.05, Math.sin(a) * 17.05, -4.95]);
     m.rotation.z = a;
   }
-  mesh(cbL, new THREE.TorusGeometry(9, 0.08, 8, 128), M.brushed, 'caseback', [0, 0, -6.62]);
+  mesh(cbL, new THREE.TorusGeometry(9, 0.08, 8, 128), M.brushed, 'caseback', [0, 0, -6.42]);
 
   // ---------- Bracelet ----------
   for (const s of [1, -1]) {
@@ -388,17 +388,33 @@ export function buildWatch(v) {
 
   const materials = new Set();
   pick.forEach((m) => materials.add(m.material));
-  const lumeMats = [M.lume];
+  // Movement parts get extra reflected light so the works read clearly inside the case.
+  const works = new Set([M.plate, M.bridge, M.wheel, M.steel, M.darkSteel, M.blue, M.rotor, M.jewel]);
+  // Parts that fade out in see-through mode, so you can look into the movement.
+  const ghostMats = new Set([M.polished, M.brushed, M.matte, M.bezelTop, M.dial, M.crystal, M.spacer, M.plate, ...Object.values(M.sub)]);
+  const ghostParts = new Set(['case', 'bezel', 'crystal', 'flange', 'dial', 'subMin', 'subHour', 'subSec', 'indices', 'mainplate', 'movementRing', 'caseback', 'bracelet', 'clasp']);
+  const keep = new Map([...ghostMats].map((m) => [m, { t: m.transparent, o: m.opacity, d: m.depthWrite }]));
+  let ghost = false;
 
   return {
     root, layers, pick, A, M,
     setLume(on) {
-      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : 1.5;
+      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : works.has(m) ? 2.4 : 1.5;
       M.lume.emissiveIntensity = on ? 4 : 0.03;
       M.lume.color.set(on ? 0x335544 : 0xeef2e6);
       M.jewel.emissiveIntensity = on ? 0.05 : 0.5;
-      void lumeMats;
     },
+    setGhost(on) {
+      ghost = on;
+      for (const m of ghostMats) {
+        const k = keep.get(m);
+        m.transparent = on || k.t;
+        m.opacity = on ? (m === M.plate ? 0.22 : 0.1) : k.o;
+        m.depthWrite = on ? false : k.d;
+        m.needsUpdate = true;
+      }
+    },
+    isGhost(part) { return ghost && ghostParts.has(part); },
     dispose() {
       root.traverse((o) => o.geometry && o.geometry.dispose());
       for (const m of materials) m.dispose();
