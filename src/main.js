@@ -24,17 +24,34 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 3000);
 
-const key = new THREE.DirectionalLight(0xffffff, 1.6);
+const key = new THREE.DirectionalLight(0xffffff, 1.9);
 key.position.set(60, 90, 120);
 const rim = new THREE.DirectionalLight(0xbfd4ff, 0.9);
 rim.position.set(-90, 30, -80);
 const fill = new THREE.HemisphereLight(0xffffff, 0x202024, 0.35);
 // A soft lamp that rides with the camera, like a watchmaker's loupe light, so the works are lit from your view.
 // Set above and to the side of the view so it never bounces straight back off the dial or crystal.
-const loupe = new THREE.PointLight(0xfff6ea, 1.1, 0, 0);
+const loupe = new THREE.PointLight(0xfff6ea, 0.8, 0, 0);
 loupe.position.set(-70, 90, 10);
 camera.add(loupe);
-scene.add(key, rim, fill, camera);
+// The key light casts shadows. Only the movement casts and receives, which keeps the cost down and stops
+// the case from darkening the works; wheels then throw visible shadows onto the wheels and plates beneath them.
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const shade = key;
+shade.castShadow = true;
+shade.shadow.mapSize.set(2048, 2048);
+shade.shadow.bias = -0.0004;
+shade.shadow.normalBias = 0.03;
+const SHADE_DIR = key.position.clone().normalize();
+scene.add(key, rim, fill, camera, key.target);
+const MOVEMENT = new Set(['motionWorks', 'mainplate', 'train', 'escapement', 'chrono', 'bridges']);
+function applyShadows(w) {
+  for (const l of w.layers) {
+    const on = MOVEMENT.has(l.g.name);
+    l.g.traverse((o) => { if (o.isMesh) { o.castShadow = on; o.receiveShadow = on; } });
+  }
+}
 
 const pivot = new THREE.Group();
 scene.add(pivot);
@@ -92,6 +109,7 @@ function setVariant(id) {
   hiCache.clear();
   watch = buildWatch(VARIANTS[id]);
   pivot.add(watch.root);
+  applyShadows(watch);
   watch.setLume(lume);
   watch.setGhost(ghost);
   applyRemoved();
@@ -504,6 +522,15 @@ function frame(now) {
   focus.world.lerp(focus.goal, Math.min(1, dt * 8));
   camera.position.set(focus.world.x, focus.world.y, focus.world.z + Math.max(dH, dW) * zoom);
   camera.lookAt(focus.world);
+  // Keep the shadow lamp's box around what's on screen, so shadows stay sharp when zoomed in.
+  {
+    const span = Math.max(6, camera.position.distanceTo(focus.world) * Math.tan(fov / 2) * 1.3);
+    const sc = shade.shadow.camera;
+    if (Math.abs(sc.top - span) > span * 0.05) { sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.updateProjectionMatrix(); }
+    sc.near = 1; sc.far = 260;
+    shade.target.position.copy(focus.world);
+    shade.position.copy(SHADE_DIR).multiplyScalar(120).add(focus.world);
+  }
 
   // Crown animation (unscrew, then pull).
   anim.crownOut += (anim.crownT - anim.crownOut) * Math.min(1, dt * 5);
@@ -518,6 +545,8 @@ function frame(now) {
   const minA = (d.getMinutes() + s / 60) / 60 * TAU;
   const hourA = ((d.getHours() % 12) + d.getMinutes() / 60 + s / 3600) / 12 * TAU;
   const balA = 4.7 * Math.sin((t / 1000) * TAU * 4);
+  // Centre-wheel angle, continuous through the day and stepped 8 times a second like the train.
+  const trainA = ((d.getHours() * 3600 + d.getMinutes() * 60 + Math.floor(s * 8) / 8) / 3600) * TAU;
 
   // Chronograph angles, with a quick fly-back on reset.
   let ch = chronoAngles(elapsed(now));
@@ -548,7 +577,7 @@ function frame(now) {
   ratchetA -= Math.abs(rotor.w * dt) * 0.03;
 
   poseWatch(watch, {
-    hourA, minA, secA, balA: hacked ? 0.6 : balA, chrono: ch, running: chrono.running,
+    hourA, minA, secA, trainA, balA: hacked ? 0.6 : balA, chrono: ch, running: chrono.running,
     colA: anim.colA, hammer: Math.sin(anim.hammer * Math.PI), opPulse: Math.sin(anim.opPulse * Math.PI),
     pressTop: Math.sin(anim.pressTop * Math.PI), pressBot: Math.sin(anim.pressBot * Math.PI),
     rotorA: rotor.a, ratchetA, crownOut: anim.crownOut, crownSpin: anim.crownSpin,
@@ -594,7 +623,7 @@ async function boot() {
   requestAnimationFrame(frame);
   addEventListener('beforeunload', () => store.set('watch.explode', String(explodeT)));
 }
-window.__w = { get pivot() { return pivot; }, get watch() { return watch; }, focusOn, zoomAt, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
+window.__w = { shade, renderer, get pivot() { return pivot; }, get watch() { return watch; }, focusOn, zoomAt, rotateBy, setExplode, select, startStop, reset, toggleCrown, setVariant };
 boot().catch((err) => {
   $('loading').textContent = 'Could not start 3D: ' + err.message;
   console.error(err);

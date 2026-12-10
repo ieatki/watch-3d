@@ -23,10 +23,14 @@ function makeMaterials(v, tex) {
     lume: std({ color: 0xeef2e6, roughness: 0.6, emissive: 0x6dffc0, emissiveIntensity: 0.03 }),
     dial: phys({ map: tex.dial, roughness: v.gloss ? 0.3 : v.sunburst ? 0.42 : 0.7, metalness: v.sunburst ? 0.25 : 0, clearcoat: v.gloss ? 0.35 : 0, clearcoatRoughness: 0.25, specularIntensity: 0.4 }),
     crystal: phys({ color: 0xffffff, metalness: 0, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false, specularIntensity: 0.25, envMapIntensity: 0.35 }),
-    plate: std({ color: 0xe4e7ea, metalness: 1, roughness: 0.28, map: tex.perlage }),
-    bridge: std({ color: 0xeceef0, metalness: 1, roughness: 0.22, map: tex.cotes }),
-    wheel: std({ color: 0xe8b27c, metalness: 1, roughness: 0.22 }),
-    steel: std({ color: 0xdadde2, metalness: 1, roughness: 0.18 }),
+    plate: std({ color: 0xc8ccd1, metalness: 0.4, roughness: 0.42, map: tex.perlage }),
+    bridge: std({ color: 0xeceef0, metalness: 0.7, roughness: 0.3, map: tex.cotes }),
+    wheel: std({ color: 0xe8b27c, metalness: 0.75, roughness: 0.3 }),
+    // Neighbouring wheels get distinct tones so overlapping wheels read apart.
+    wheelDeep: std({ color: 0xb87a4a, metalness: 0.75, roughness: 0.34 }),
+    wheelPale: std({ color: 0xf3d7a6, metalness: 0.7, roughness: 0.28 }),
+    wheelRose: std({ color: 0xd99a86, metalness: 0.75, roughness: 0.3 }),
+    steel: std({ color: 0xdadde2, metalness: 0.85, roughness: 0.24 }),
     darkSteel: std({ color: 0x55585e, metalness: 1, roughness: 0.4 }),
     blue: std({ color: 0x2f55d4, metalness: 1, roughness: 0.25 }),
     jewel: phys({ color: 0xb3102e, metalness: 0, roughness: 0.05, clearcoat: 1, emissive: 0x3a0010, emissiveIntensity: 0.5 }),
@@ -308,16 +312,33 @@ export function buildWatch(v) {
     mesh(gi, rbox(w * 0.46, 1.8, 0.1, 0.04), M.lume, 'indices', [0, 11.75, 0.42]);
   }
 
+  // ---------- Gear meshing helpers ----------
+  // Tip radius r and tooth depth d give a pitch radius r - d/2. Meshing wheels sit at the sum of their pitch radii,
+  // and each driven wheel gets a phase offset so a tooth always lands in its partner's gap.
+  const dep = (r, d) => d ?? Math.min(0.22, r * 0.12);
+  const pr = (r, d) => r - dep(r, d) / 2;
+  const at = (from, dist, ang) => [from[0] + Math.cos(ang) * dist, from[1] + Math.sin(ang) * dist];
+  // Driver A (nA teeth, phase phA) turning a, driven B turns -a*nA/nB. Returns B's phase.
+  const phase = (pa, pb, nA, phA, nB) => {
+    const th = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+    return th + Math.PI - Math.PI / nB + (nA / nB) * (th - phA);
+  };
+  const setPhase = (g, ph) => { for (const c of g.children) c.rotation.z += ph; g.userData.phase = ph; return ph; };
+
   // ---------- Motion works (under the dial) ----------
+  // Cannon pinion 12 -> minute wheel 36, minute pinion 10 -> hour wheel 40: 3 x 4 = 12.
   const mwL = layer('motionWorks', V(0, 0, 8));
   A.cannon = group(mwL, 0, 0, 1.75);
-  mesh(A.cannon, G.gearGeo(12, 0.9, 0.6), M.steel, 'motionWorks');
+  mesh(A.cannon, G.gearGeo(12, 0.665, 0.6), M.steel, 'motionWorks');
   mesh(A.cannon, G.cylZ(0.45, 0.9, 24), M.steel, 'motionWorks', [0, 0, 0.2]);
+  const MWp = at([0, 0], 0.625 + 1.875, Math.atan2(-2.25, 2.6));
   A.hourWheel = group(mwL, 0, 0, 1.95);
-  mesh(A.hourWheel, G.gearGeo(48, 2.6, 0.2, { bore: 0.95, spokes: 4, rim: 0.4, hub: 1.2 }), M.wheel, 'motionWorks');
-  A.minuteWheel = group(mwL, 2.6, -2.25, 1.7);
-  mesh(A.minuteWheel, G.gearGeo(36, 1.6, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }), M.wheel, 'motionWorks');
-  mesh(A.minuteWheel, G.gearGeo(10, 0.55, 0.5), M.steel, 'motionWorks', [0, 0, -0.3]);
+  mesh(A.hourWheel, G.gearGeo(40, 2.11, 0.2, { bore: 0.95, spokes: 4, rim: 0.35, hub: 1.2 }), M.wheelPale, 'motionWorks');
+  A.minuteWheel = group(mwL, MWp[0], MWp[1], 1.7);
+  mesh(A.minuteWheel, G.gearGeo(36, 1.985, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }), M.wheelDeep, 'motionWorks');
+  mesh(A.minuteWheel, G.gearGeo(10, 0.532, 0.35), M.steel, 'motionWorks', [0, 0, 0.2]);
+  const phMW = setPhase(A.minuteWheel, phase([0, 0], MWp, 12, 0, 36));
+  setPhase(A.hourWheel, phase(MWp, [0, 0], 10, phMW, 40));
 
   // ---------- Mainplate ----------
   const mpL = layer('mainplate', V(0, 0, -11));
@@ -330,42 +351,65 @@ export function buildWatch(v) {
   // ---------- Going train ----------
   const trL = layer('train', V(0, 0, -19));
   const arbor = (g, part, len = 2.4) => mesh(g, G.cylZ(0.17, len, 12), M.steel, part);
-  const wheel = (parent, part, x, y, z, w, p) => {
+  // arb: [length, z offset] of the arbor. Chronograph wheels pivot short, toward their bridge.
+  const wheel = (parent, part, x, y, z, w, p, arb = [2.4, 0]) => {
     const g = group(parent, x, y, z);
     if (w) mesh(g, G.gearGeo(w[0], w[1], w[2], w[3] || {}), M.wheel, part);
     if (p) mesh(g, G.gearGeo(p[0], p[1], p[2]), M.steel, part, [0, 0, p[3] ?? 0.45]);
-    arbor(g, part);
+    mesh(g, G.cylZ(0.17, arb[0], 12), M.steel, part, [0, 0, arb[1]]);
     return g;
   };
+  const SHORT = [0.8, -0.3];
   // Wheels that overlap in plan sit on different levels; each wheel meshes only with the next pinion.
   // Levels (z): centre & fourth wheels -0.3, third wheel -1.2, escape wheel -1.6, barrel drum -2.1..-0.6.
   // Ratios: barrel 84 / centre pinion 12 = 7; centre 80 / third pinion 10 = 8; third 75 / fourth pinion 10 = 7.5;
   // fourth 84 / escape pinion 7 = 12. So the centre turns once an hour, the fourth once a minute, the escape 12 times a minute.
-  A.barrel = wheel(trL, 'barrel', 3.0, 4.25, -1.35, [84, 4.2, 1.5, { depth: 0.2 }]);
-  mesh(A.barrel, G.cylZ(3.7, 0.1, 96), M.wheel, 'barrel', [0, 0, -0.8]);
+  // Positions follow from the pitch radii so every pair meshes; the fourth wheel is pinned under the small seconds.
+  const pBar = pr(4.2, 0.2), pCP = pr(1.0), pCW = pr(3.4), pTP = pr(0.9), pTW = pr(3.2), pFP = pr(0.7), pFW = pr(2.6), pEP = pr(0.62);
+  const BAR = at([0, 0], pBar + pCP, Math.atan2(4.25, 3.0));
+  const FOUR = [SUB.sec[0], SUB.sec[1]];
+  // Third wheel: meshes the centre wheel (distance pCW + pTP) and the fourth pinion (pTW + pFP).
+  const d1 = pCW + pTP, d2 = pTW + pFP, L = Math.hypot(FOUR[0], FOUR[1]);
+  const ax = (d1 * d1 - d2 * d2 + L * L) / (2 * L), ah = Math.sqrt(d1 * d1 - ax * ax);
+  const ux = FOUR[0] / L, uy = FOUR[1] / L;
+  const THIRD = [ux * ax - uy * ah, uy * ax + ux * ah];
+  A.barrel = wheel(trL, 'barrel', BAR[0], BAR[1], -1.35, [84, 4.2, 1.5, { depth: 0.2 }]);
+  mesh(A.barrel, G.cylZ(3.7, 0.1, 96), M.wheelDeep, 'barrel', [0, 0, -0.8]);
   mesh(A.barrel, G.cylZ(1.0, 0.2, 32), M.steel, 'barrel', [0, 0, -0.9]);
+  A.barrel.children[0].material = A.barrel.children[0].userData.base = M.wheelDeep;
   A.center = wheel(trL, 'centerWheel', 0, 0, -0.3, [80, 3.4, 0.2, { spokes: 4, rim: 0.45, hub: 0.7 }], [12, 1.0, 0.8, -0.9]);
-  A.third = wheel(trL, 'thirdWheel', -3.4, -2.6, -1.2, [75, 3.2, 0.2, { spokes: 4, rim: 0.4, hub: 0.6 }], [10, 0.9, 0.8, 0.7]);
-  A.fourth = wheel(trL, 'fourthWheel', -6.3, 0, -0.3, [84, 2.6, 0.2, { spokes: 4, rim: 0.35, hub: 0.5 }], [10, 0.7, 0.8, -0.7]);
+  A.third = wheel(trL, 'thirdWheel', THIRD[0], THIRD[1], -1.2, [75, 3.2, 0.2, { spokes: 4, rim: 0.4, hub: 0.6 }], [10, 0.9, 0.8, 0.7]);
+  A.third.children[0].material = A.third.children[0].userData.base = M.wheelPale;
+  A.fourth = wheel(trL, 'fourthWheel', FOUR[0], FOUR[1], -0.3, [84, 2.6, 0.2, { spokes: 4, rim: 0.35, hub: 0.5 }], [10, 0.7, 0.8, -0.7]);
+  A.fourth.children[0].material = A.fourth.children[0].userData.base = M.wheelRose;
+  const phC = setPhase(A.center, phase(BAR, [0, 0], 84, 0, 12));
+  const phT = setPhase(A.third, phase([0, 0], THIRD, 80, phC, 10));
+  const phF = setPhase(A.fourth, phase(THIRD, FOUR, 75, phT, 10));
+  void pFP; void pTW;
 
   // ---------- Escapement ----------
   const esL = layer('escapement', V(0, 0, -29));
-  const E = [-7.2, -3.1], B = [-4.5, -8.6];
+  const B = [-4.5, -8.6];
+  const E = at(FOUR, pFW + pEP, Math.atan2(-3.1, -0.9));
   A.escape = group(esL, E[0], E[1], -1.6);
   mesh(A.escape, G.gearGeo(20, 1.7, 0.16, { profile: 'escape', depth: 0.45, spokes: 4, rim: 0.25, hub: 0.35, spokeW: 0.2 }), M.steel, 'escapeWheel');
   mesh(A.escape, G.gearGeo(7, 0.62, 0.6), M.steel, 'escapeWheel', [0, 0, 1.3]);
   arbor(A.escape, 'escapeWheel', 2.0);
+  setPhase(A.escape, phase(FOUR, E, 84, phF, 7));
 
-  const P = [E[0] + (B[0] - E[0]) * 0.44, E[1] + (B[1] - E[1]) * 0.44];
+  // Pallet pivot 2.7 mm from the escape wheel; stones reach inside its tooth tips.
+  const EB = Math.hypot(B[0] - E[0], B[1] - E[1]);
+  const P = [E[0] + (B[0] - E[0]) * 2.7 / EB, E[1] + (B[1] - E[1]) * 2.7 / EB];
+  const horn = EB - 2.7 - 0.59;
   A.palletBase = Math.atan2(B[1] - P[1], B[0] - P[0]) - Math.PI / 2;
   A.pallet = group(esL, P[0], P[1], -1.6);
   A.pallet.rotation.z = A.palletBase;
-  mesh(A.pallet, rbox(0.34, 2.8, 0.16, 0.06), M.steel, 'palletFork', [0, 1.4, 0]);
-  mesh(A.pallet, rbox(2.8, 0.42, 0.16, 0.08), M.steel, 'palletFork', [0, -0.75, 0]);
+  mesh(A.pallet, rbox(0.34, horn, 0.16, 0.06), M.steel, 'palletFork', [0, horn / 2, 0]);
+  mesh(A.pallet, rbox(2.4, 0.42, 0.16, 0.08), M.steel, 'palletFork', [0, -0.75, 0]);
   mesh(A.pallet, rbox(0.5, 0.9, 0.16, 0.08), M.steel, 'palletFork', [0, -0.3, 0]);
   for (const sx of [-1, 1]) {
-    mesh(A.pallet, rbox(0.24, 0.62, 0.2, 0.03), M.jewel, 'palletFork', [sx * 1.22, -1.12, 0]);
-    mesh(A.pallet, rbox(0.14, 0.5, 0.16, 0.04), M.steel, 'palletFork', [sx * 0.27, 2.95, 0]);
+    mesh(A.pallet, rbox(0.24, 0.62, 0.2, 0.03), M.jewel, 'palletFork', [sx * 1.0, -1.21, 0]);
+    mesh(A.pallet, rbox(0.14, 0.5, 0.16, 0.04), M.steel, 'palletFork', [sx * 0.27, horn, 0]);
   }
   mesh(A.pallet, G.cylZ(0.16, 1.4, 12), M.steel, 'palletFork');
 
@@ -393,15 +437,59 @@ export function buildWatch(v) {
     mesh(A.column, rbox(0.48, 0.48, 0.8, 0.08), M.steel, 'columnWheel', [Math.cos(a) * 1.0, Math.sin(a) * 1.0, -0.5]);
   }
   mesh(A.column, G.cylZ(0.72, 0.15, 32), M.polished, 'columnWheel', [0, 0, -0.95]);
+  // Drive: a driving wheel on the fourth-wheel arbor turns an intermediate wheel, which turns the clutch's
+  // driving wheel at the centre, all once a minute. The vertical clutch then couples the chronograph wheel.
+  const CL = -2.6;
+  A.chronoDrive = wheel(chrL, 'chronoDrive', FOUR[0], FOUR[1], CL, [80, 2.6, 0.2, { spokes: 5, rim: 0.35, hub: 0.5 }], null, [1.4, 0.3]);
+  A.chronoDrive.children[0].material = A.chronoDrive.children[0].userData.base = M.wheelDeep;
+  const pDr = pr(2.6), pIn = pr(1.0);
+  const half = Math.hypot(FOUR[0], FOUR[1]) / 2, dd = pDr + pIn;
+  const INT = [FOUR[0] / 2, Math.sqrt(dd * dd - half * half)];
+  A.chronoInt = wheel(chrL, 'chronoDrive', INT[0], INT[1], CL, [30, 1.0, 0.2, { spokes: 3, rim: 0.25, hub: 0.3 }], null, [0.5, -0.15]);
+  A.chronoInt.children[0].material = A.chronoInt.children[0].userData.base = M.wheelPale;
+  A.clutchDrive = wheel(chrL, 'chronoDrive', 0, 0, CL, [80, 2.6, 0.2, { spokes: 5, rim: 0.35, hub: 0.5 }], null, [0.5, -0.15]);
+  A.clutchDrive.children[0].material = A.clutchDrive.children[0].userData.base = M.wheelDeep;
+  setPhase(A.chronoDrive, phF);
+  const phI = setPhase(A.chronoInt, phase(FOUR, INT, 80, phF, 30));
+  setPhase(A.clutchDrive, phase(INT, [0, 0], 30, phI, 80));
+
   A.chronoWheel = wheel(chrL, 'chronoWheel', 0, 0, -2.3, [90, 2.9, 0.2, { spokes: 5, rim: 0.4, hub: 0.6 }]);
   mesh(A.chronoWheel, G.cylZ(1.1, 0.5, 48), M.steel, 'chronoWheel', [0, 0, 0.3]);
-  const counter = (x, y) => {
-    const g = wheel(chrL, 'counterWheels', x, y, -2.3, [60, 1.6, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }]);
+  // Finger: once a turn it nudges the minute jumper wheel one tooth.
+  mesh(A.chronoWheel, rbox(0.8, 0.26, 0.2, 0.06), M.steel, 'chronoWheel', [3.05, 0, 0]);
+
+  // 30-minute counter: 30 teeth, stepped one tooth a minute through a 20-tooth jumper wheel.
+  const pMC = pr(1.6), pJ = pr(1.065), pHC = pr(1.28);
+  const counter = (x, y, n, r) => {
+    const g = wheel(chrL, 'counterWheels', x, y, -2.3, [n, r, 0.2, { spokes: 3, rim: 0.3, hub: 0.45 }], null, SHORT);
+    g.children[0].material = g.children[0].userData.base = M.wheelPale;
     mesh(g, G.extrude(G.heartShape(0.35, 0.9), 0.2, { curve: 8 }), M.polished, 'counterWheels', [0, 0, 0.25]);
     return g;
   };
-  A.minCounter = counter(...SUB.min);
-  A.hourCounter = counter(...SUB.hour);
+  A.minCounter = counter(...SUB.min, 30, 1.6);
+  A.hourCounter = counter(...SUB.hour, 24, 1.28);
+  const jumper = (x, y) => {
+    const g = wheel(chrL, 'counterTrain', x, y, -2.3, [20, 1.065, 0.2, { spokes: 3, rim: 0.22, hub: 0.28 }], null, SHORT);
+    g.children[0].material = g.children[0].userData.base = M.wheelRose;
+    return g;
+  };
+  const MJ = at(SUB.min, pMC + pJ, (150 / 180) * Math.PI);
+  A.minJumper = jumper(...MJ);
+  setPhase(A.minCounter, phase(MJ, SUB.min, 20, setPhase(A.minJumper, 0), 30));
+  // Finger on the minute counter steps the hour train once every 30 minutes: jumper -> idler -> idler -> hour counter.
+  mesh(A.minCounter, rbox(0.6, 0.22, 0.2, 0.05), M.steel, 'counterWheels', [1.62, 0, 0]);
+  const H1 = [4.404, -2.260], H2 = [3.114, -3.797];
+  const dH = pJ + pHC, d12 = 2 * pJ;
+  const H2m = at(H1, d12, Math.atan2(H2[1] - H1[1], H2[0] - H1[0]));
+  const hx = SUB.hour[0] - H2m[0], hy = SUB.hour[1] - H2m[1], hl = Math.hypot(hx, hy);
+  const ha = (d12 * d12 - dH * dH + hl * hl) / (2 * hl), hh = Math.sqrt(Math.max(0, d12 * d12 - ha * ha));
+  const H3 = [H2m[0] + (ha * hx + hh * hy) / hl, H2m[1] + (ha * hy - hh * hx) / hl];
+  A.hourIdlers = [jumper(...H1), jumper(...H2m), jumper(...H3)];
+  const ph1 = setPhase(A.hourIdlers[0], 0);
+  const ph2 = setPhase(A.hourIdlers[1], phase(H1, H2m, 20, ph1, 20));
+  const ph3 = setPhase(A.hourIdlers[2], phase(H2m, H3, 20, ph2, 20));
+  setPhase(A.hourCounter, phase(H3, SUB.hour, 20, ph3, 24));
+
   const lever = (part, px, py, tx, ty, w = 0.5) => {
     const g = group(chrL, px, py, -1.75);
     const len = Math.hypot(tx - px, ty - py);
@@ -419,12 +507,12 @@ export function buildWatch(v) {
   // ---------- Bridges ----------
   const brL = layer('bridges', V(0, 0, -37));
   const bridge = (circles, part = 'bridges') => mesh(brL, G.extrude(G.hullShape(circles), 0.6, { bevel: 0.08 }), M.bridge, part, [0, 0, -3.0]);
-  bridge([[3.0, 4.25, 4.3], [0, 0, 1.6], [7.4, 7.6, 1.1]]);
-  bridge([[-3.4, -2.6, 1.3], [-6.3, 0, 1.3], [-7.2, -3.1, 1.2], [-9.8, 1.8, 1.0]]);
+  bridge([[BAR[0], BAR[1], 4.3], [0, 0, 1.6], [7.4, 7.6, 1.1]]);
+  bridge([[THIRD[0], THIRD[1], 1.3], [FOUR[0], FOUR[1], 1.3], [E[0], E[1], 1.2], [-9.8, 1.8, 1.0]]);
   bridge([[-8.7, -6.6, 1.0], [B[0], B[1], 1.0]], 'balanceBridge');
   bridge([[B[0], B[1], 1.0], [-0.8, -11.0, 1.0]], 'balanceBridge');
   bridge([[6.3, 0, 1.2], [3.2, -3.3, 0.9], [0, -6.3, 1.2]]);
-  for (const [x, y] of [[0, 0], [-3.4, -2.6], [-6.3, 0], E, B, [6.3, 0], [0, -6.3], [-9.8, 1.8]]) {
+  for (const [x, y] of [[0, 0], THIRD, FOUR, E, B, [6.3, 0], [0, -6.3], [-9.8, 1.8]]) {
     mesh(brL, G.cylZ(0.62, 0.08, 24), M.wheel, 'jewels', [x, y, -3.4]);
     mesh(brL, G.cylZ(0.4, 0.12, 24), M.jewel, 'jewels', [x, y, -3.45]);
   }
@@ -432,21 +520,38 @@ export function buildWatch(v) {
     mesh(brL, G.cylZ(0.5, 0.25, 24), M.polished, 'screws', [x, y, -3.45]);
     mesh(brL, new THREE.BoxGeometry(0.9, 0.12, 0.06), M.darkSteel, 'screws', [x, y, -3.58], a);
   }
-  A.ratchet = group(brL, 3.0, 4.25, -3.5);
+  // Winding works: rotor pinion -> reverser wheel -> ratchet wheel (on the barrel arbor) <- crown wheel <- winding pinion.
+  const pRa = pr(3.3, 0.28), pCw = pr(1.0), pRv = pr(1.25), pRp = pr(1.1);
+  A.ratchet = group(brL, BAR[0], BAR[1], -3.5);
   mesh(A.ratchet, G.gearGeo(40, 3.3, 0.25, { profile: 'ratchet', depth: 0.28 }), M.steel, 'winding');
   mesh(A.ratchet, G.cylZ(0.7, 0.1, 24), M.polished, 'winding', [0, 0, -0.15]);
-  A.crownWheel = group(brL, 7.3, 4.0, -3.5);
+  const CW = at(BAR, pRa + pCw, -0.35);
+  A.crownWheel = group(brL, CW[0], CW[1], -3.5);
   mesh(A.crownWheel, G.gearGeo(20, 1.0, 0.25), M.steel, 'winding');
   mesh(A.crownWheel, G.cylZ(0.35, 0.1, 16), M.polished, 'winding', [0, 0, -0.15]);
+  setPhase(A.crownWheel, phase(BAR, CW, 40, 0, 20));
+  A.windPinion = group(brL, CW[0] + 1.0 + 0.45, CW[1], -3.2);
+  const wp = mesh(A.windPinion, G.knurlX(0.45, 0.9, 12), M.steel, 'winding', [-0.45, 0, 0]);
+  void wp;
+  mesh(brL, G.cylX(0.22, 13.3 - (CW[0] + 1.9)), M.steel, 'winding', [(13.3 + CW[0] + 1.9) / 2, CW[1], -3.2]);
+  // Reverser wheel between the rotor's pinion and the ratchet wheel.
+  const dR = Math.hypot(BAR[0], BAR[1]), r1 = pRp + pRv, r2 = pRa + pRv;
+  const ra = (r1 * r1 - r2 * r2 + dR * dR) / (2 * dR), rh = Math.sqrt(r1 * r1 - ra * ra);
+  const REV = [(BAR[0] * ra - BAR[1] * rh) / dR, (BAR[1] * ra + BAR[0] * rh) / dR];
+  A.reverser = group(brL, REV[0], REV[1], -3.5);
+  mesh(A.reverser, G.gearGeo(24, 1.25, 0.2, { spokes: 4, rim: 0.25, hub: 0.3 }), M.wheelRose, 'reverser');
+  mesh(A.reverser, G.cylZ(0.17, 0.5, 12), M.steel, 'reverser', [0, 0, 0.15]);
+  setPhase(A.reverser, phase(BAR, REV, 40, 0, 24));
 
   // ---------- Rotor ----------
   const roL = layer('rotor', V(0, 0, -47));
   A.rotor = group(roL, 0, 0, -3.9);
   mesh(A.rotor, G.extrude(G.sectorShape(12.9, 1.4, 0, Math.PI), 0.35, { curve: 96 }), M.rotor, 'rotor');
   mesh(A.rotor, G.extrude(G.sectorShape(13.0, 10.6, 0.03, Math.PI - 0.03), 0.62, { curve: 96, bevel: 0.05 }), M.rotor, 'rotor', [0, 0, -0.36]);
-  mesh(A.rotor, G.cylZ(1.9, 0.8, 48), M.steel, 'rotor');
-  mesh(A.rotor, G.cylZ(1.2, 0.9, 48), M.wheel, 'rotor');
+  mesh(A.rotor, G.cylZ(1.9, 0.6, 48), M.steel, 'rotor');
+  mesh(A.rotor, G.cylZ(1.2, 0.6, 48), M.wheel, 'rotor');
   mesh(A.rotor, G.cylZ(0.6, 1.0, 24), M.polished, 'rotor');
+  mesh(A.rotor, G.gearGeo(18, 1.1, 0.2, { bore: 0.7 }), M.steel, 'rotor', [0, 0, 0.4]);
 
   // ---------- Caseback ----------
   const cbL = layer('caseback', V(0, 0, -58));
@@ -532,7 +637,8 @@ export function buildWatch(v) {
   pick.forEach((m) => materials.add(m.material));
   // Movement parts get extra reflected light so the works read clearly inside the case.
   const face = new Set([M.dial, M.hand, M.lume, ...Object.values(M.sub)]);
-  const works = new Set([M.plate, M.bridge, M.wheel, M.steel, M.darkSteel, M.blue, M.rotor, M.jewel]);
+  const wheels = new Set([M.wheel, M.wheelDeep, M.wheelPale, M.wheelRose]);
+  const works = new Set([M.plate, M.bridge, M.wheel, M.wheelDeep, M.wheelPale, M.wheelRose, M.steel, M.darkSteel, M.blue, M.rotor, M.jewel]);
   // Parts that fade out in see-through mode, so you can look into the movement.
   const ghostMats = new Set([M.polished, M.brushed, M.matte, M.bezelTop, M.dial, M.crystal, M.spacer, M.plate, ...Object.values(M.sub)]);
   const ghostParts = new Set(['case', 'bezel', 'crystal', 'flange', 'dial', 'subMin', 'subHour', 'subSec', 'indices', 'mainplate', 'movementRing', 'caseback', 'bracelet', 'clasp']);
@@ -542,7 +648,7 @@ export function buildWatch(v) {
   return {
     root, layers, pick, A, M,
     setLume(on) {
-      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : m.transmission === 1 ? 2.6 : works.has(m) ? 2.4 : face.has(m) ? 0.7 : 1.5;
+      for (const m of materials) if (m !== M.crystal) m.envMapIntensity = on ? 0.06 : m.transmission === 1 ? 2.6 : m === M.plate || m === M.bridge ? 0.22 : wheels.has(m) ? 0.5 : works.has(m) ? 0.8 : face.has(m) ? 0.7 : 1.5;
       M.lume.emissiveIntensity = on ? 4 : 0.03;
       M.lume.color.set(on ? 0x335544 : 0xeef2e6);
       M.jewel.emissiveIntensity = on ? 0.05 : 0.5;
@@ -576,15 +682,22 @@ export function poseWatch(w, s) {
   A.sub.min.rotation.z = -s.chrono.min;
   A.sub.hour.rotation.z = -s.chrono.hour;
 
-  // Going train: adjacent wheels turn in opposite directions.
-  A.cannon.rotation.z = -s.minA;
-  A.hourWheel.rotation.z = -s.hourA;
-  A.minuteWheel.rotation.z = s.minA * 4.5;
-  A.center.rotation.z = -s.minA;
-  A.barrel.rotation.z = s.minA / 7;
-  A.third.rotation.z = s.secA / 7.5;
-  A.fourth.rotation.z = -s.secA;
-  A.escape.rotation.z = s.secA * 12;
+  // Going train: adjacent wheels turn in opposite directions, at their tooth ratios.
+  // trainA is the centre wheel's angle, continuous through the day so nothing jumps on the minute or hour.
+  const cA = s.trainA;
+  const P = (g, a) => { g.rotation.z = a; };
+  P(A.cannon, -s.minA);
+  P(A.minuteWheel, 4 * s.hourA);
+  P(A.hourWheel, -s.hourA);
+  P(A.center, -cA);
+  P(A.barrel, cA / 7);
+  P(A.third, cA * 8);
+  P(A.fourth, -cA * 60);
+  P(A.escape, cA * 720);
+  // Chronograph drive runs all the time; the clutch decides whether the chronograph wheel follows.
+  P(A.chronoDrive, -cA * 60);
+  P(A.chronoInt, cA * 60 * 80 / 30);
+  P(A.clutchDrive, -cA * 60);
 
   // Balance and pallet fork: the fork snaps to one side every beat.
   A.balance.rotation.z = s.balA;
@@ -596,7 +709,9 @@ export function poseWatch(w, s) {
   // Chronograph works.
   A.chronoWheel.rotation.z = -s.chrono.sec;
   A.minCounter.rotation.z = -s.chrono.min;
+  A.minJumper.rotation.z = s.chrono.min * 30 / 20;
   A.hourCounter.rotation.z = -s.chrono.hour;
+  A.hourIdlers.forEach((g, i) => { g.rotation.z = (i % 2 === 0 ? 1 : -1) * s.chrono.hour * 24 / 20; });
   A.column.rotation.z = s.colA;
   A.clutch.rotation.z = A.clutch.userData.base + (s.running ? 0 : 0.09);
   A.hammerMin.rotation.z = A.hammerMin.userData.base - s.hammer * 0.16;
@@ -605,8 +720,11 @@ export function poseWatch(w, s) {
 
   // Winding.
   A.rotor.rotation.z = s.rotorA;
-  A.ratchet.rotation.z = s.ratchetA;
-  A.crownWheel.rotation.z = -s.ratchetA * 3.3 + s.crownSpin * 2;
+  const wind = s.ratchetA - s.crownSpin * 0.08;
+  A.ratchet.rotation.z = wind;
+  A.reverser.rotation.z = -wind * 40 / 24;
+  A.crownWheel.rotation.z = -wind * 2;
+  A.windPinion.rotation.x = s.crownSpin;
 
   // Crown and pushers.
   A.crown.position.x = s.crownOut * 1.6;
