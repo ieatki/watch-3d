@@ -429,7 +429,7 @@ $('ghostBtn').addEventListener('click', () => {
   if (ghost) flash('See-through: the case, dial and caseback fade so you can watch the movement run.');
 });
 $('faceBtn').addEventListener('click', () => { autoPose = false; vel = { x: 0, y: 0 }; orientGoal = FACE_ON.clone(); resetFocus(); });
-$('viewBtn').addEventListener('click', () => { autoPose = true; orientGoal = HOME.clone(); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
+$('viewBtn').addEventListener('click', () => { autoPose = false; orientGoal = FACE_ON.clone(); vel = { x: 0, y: 0 }; setExplode(0); setZoom(1); resetFocus(); });
 $('infoClose').addEventListener('click', () => select(null));
 $('infoMore').addEventListener('click', () => { const c = $('info'); c.classList.toggle('open'); clearTimeout(infoTimer); $('infoMore').textContent = c.classList.contains('open') ? 'Less' : 'More'; });
 window.addEventListener('keydown', (e) => {
