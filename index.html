@@ -35,6 +35,7 @@ button:hover{background:rgba(255,255,255,.12)}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #startBtn{background:var(--accent);border-color:transparent;color:#fff}
 #startBtn[aria-pressed=true]{background:#fff;color:#111}
+#removeBtn[aria-pressed=true]{background:var(--accent);border-color:transparent;color:#fff}
 #ghostBtn[aria-pressed=true]{background:#1f2a40;border-color:#7da2ff;color:#dbe6ff}
 #lumeBtn[aria-pressed=true]{background:#1d3b33;border-color:#5fe0b0;color:#c6ffe8}
 .variants{display:grid;gap:8px}
@@ -56,6 +57,20 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
 #infoClose{position:absolute;right:8px;top:8px;min-height:36px;width:36px;padding:0;border-radius:50%}
 .hint{position:fixed;left:24px;bottom:24px;font-size:14px;color:var(--mute);pointer-events:none;max-width:calc(100vw - 380px)}
 #info:not([hidden])~.hint{display:none}
+.removing #scene.hot{cursor:crosshair}
+#tray{position:fixed;left:24px;right:332px;bottom:16px;background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+#tray[hidden]{display:none}
+.trayHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.trayHead strong{font-weight:500;font-size:16px}
+.trayHead span{color:var(--mute);font-size:14px;flex:1}
+.trayHead button{min-height:36px;font-size:14px}
+.trayList{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+.trayItem{flex:none;width:112px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;scroll-snap-align:start;font-size:13px;line-height:1.2;text-align:center}
+.trayItem img{width:84px;height:84px;object-fit:contain}
+.trayItem span{display:block;min-height:2.4em}
+.trayEmpty{margin:4px 0 6px;color:var(--mute);font-size:15px}
+.tray-open #info{bottom:auto;top:180px}
+.tray-open .hint{display:none}
 #tip{position:fixed;left:0;top:0;pointer-events:none;background:#fff;color:#111;font-size:13px;padding:4px 9px;border-radius:8px;opacity:0;transition:opacity .12s;white-space:nowrap}
 #tip.show{opacity:1}
 #toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-10px);background:#fff;color:#111;font-size:15px;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:min(520px,90vw);text-align:center}
@@ -73,6 +88,9 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
   label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow button{width:44px;flex:none;padding:0;font-size:20px}
 .keys{display:none}
+  #tray{left:8px;right:8px;bottom:calc(36vh + 16px)}
+  .tray-open #info{top:56px}
+  .trayItem{width:92px}.trayItem img{width:64px;height:64px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -120,6 +138,7 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
       <button id="lumeBtn" aria-pressed="false">Lume</button>
     </div>
     <div class="row" style="margin-top:8px">
+      <button id="removeBtn" aria-pressed="false">Remove parts</button>
       <button id="viewBtn">Reset view</button>
     </div>
   </section>
@@ -128,7 +147,7 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
     <ul class="keys">
       <li>Ctrl or ⌘ + scroll zooms to the cursor</li>
       <li>Double-click flies in, right-drag pans</li>
-      <li>Keys: Space, R, E, X, + and −, arrows</li>
+      <li>Keys: Space, R, E, X, T, + and −, arrows</li>
     </ul>
   </section>
 </aside>
@@ -141,6 +160,15 @@ label.range span{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:
   <p class="live" id="infoLive"></p>
 </div>
 <p class="hint">Drag to rotate. Scroll to explode. Ctrl + scroll to zoom. Double-click to fly in. Click any part, the pushers included.</p>
+<section id="tray" hidden aria-label="Removed parts">
+  <div class="trayHead">
+    <strong>Parts tray</strong>
+    <span id="trayCount"></span>
+    <button id="restoreAll" hidden>Put all back</button>
+    <button id="trayDone">Done</button>
+  </div>
+  <div id="trayList" class="trayList"></div>
+</section>
 <div id="tip" role="tooltip"></div>
 <div id="toast" role="status"></div>
 

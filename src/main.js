@@ -50,6 +50,9 @@ const ZMIN = 0.035, ZMAX = 1.6;
 const focus = { obj: null, p: new THREE.Vector3(), world: new THREE.Vector3(), goal: new THREE.Vector3() };
 let lastClick = { t: 0, x: 0, y: 0 };
 let lume = false, ghost = false;
+// Take-apart mode: clicked parts go to the tray; clicking a tray item puts it back.
+let removeMode = false;
+const removed = new Map(); // part -> thumbnail data URL
 const chrono = { running: false, start: 0, acc: 0, fly: null };
 const anim = { colA: 0, colT: 0, hammer: 0, opPulse: 0, pressTop: 0, pressBot: 0, crownOut: 0, crownT: 0, crownSpin: 0, hackAt: 0 };
 const rotor = { a: Math.PI, w: 0 };
@@ -86,6 +89,7 @@ function setVariant(id) {
   pivot.add(watch.root);
   watch.setLume(lume);
   watch.setGhost(ghost);
+  applyRemoved();
   paintSelection();
   document.querySelectorAll('.variant').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
   $('variantNote').textContent = VARIANTS[id].note;
@@ -160,6 +164,97 @@ function act(part) {
   else if (part === 'rotor') rotor.w += (Math.random() < 0.5 ? -1 : 1) * 14;
 }
 
+// ---------- Remove parts into the tray ----------
+const thumbRT = new THREE.WebGLRenderTarget(192, 192, { samples: 4 });
+thumbRT.texture.colorSpace = THREE.SRGBColorSpace;
+const thumbCam = new THREE.PerspectiveCamera(28, 1, 0.05, 2000);
+const thumbCanvas = document.createElement('canvas');
+thumbCanvas.width = thumbCanvas.height = 192;
+
+// Render just this part, framed on its own, into a small picture for the tray.
+function thumbnail(part) {
+  const keepVis = new Map();
+  scene.traverse((o) => { if (o.isMesh) keepVis.set(o, o.visible); });
+  const mine = watch.pick.filter((m) => m.userData.part === part);
+  for (const m of keepVis.keys()) m.visible = false;
+  mine.forEach((m) => { m.visible = true; m.material = m.userData.base; });
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  mine.forEach((m) => box.expandByObject(m));
+  const c = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius || 1;
+  const dir = new THREE.Vector3(0.35, 0.45, 1).normalize();
+  thumbCam.position.copy(c).addScaledVector(dir, (r / Math.sin(THREE.MathUtils.degToRad(14))) * 1.05);
+  thumbCam.lookAt(c);
+  thumbCam.near = r * 0.05; thumbCam.far = r * 20; thumbCam.updateProjectionMatrix();
+  renderer.setRenderTarget(thumbRT);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, thumbCam);
+  const px = new Uint8Array(192 * 192 * 4);
+  renderer.readRenderTargetPixels(thumbRT, 0, 0, 192, 192, px);
+  renderer.setRenderTarget(null);
+  for (const [o, v] of keepVis) o.visible = v;
+  const g = thumbCanvas.getContext('2d');
+  const img = g.createImageData(192, 192);
+  for (let y = 0; y < 192; y++) img.data.set(px.subarray((191 - y) * 768, (192 - y) * 768), y * 768);
+  g.putImageData(img, 0, 0);
+  return thumbCanvas.toDataURL('image/png');
+}
+
+function applyRemoved() {
+  if (!watch) return;
+  for (const m of watch.pick) m.visible = !removed.has(m.userData.part);
+}
+function removePart(part) {
+  if (removed.has(part)) return;
+  removed.set(part, thumbnail(part));
+  if (selected === part) select(null);
+  applyRemoved();
+  renderTray();
+}
+function restorePart(part) {
+  removed.delete(part);
+  applyRemoved();
+  renderTray();
+  resize();
+}
+function renderTray() {
+  const tray = $('tray');
+  tray.hidden = !removeMode && removed.size === 0;
+  document.body.classList.toggle('tray-open', !tray.hidden);
+  $('trayCount').textContent = removed.size ? `${removed.size} part${removed.size > 1 ? 's' : ''} removed` : '';
+  $('restoreAll').hidden = removed.size === 0;
+  const list = $('trayList');
+  list.innerHTML = '';
+  if (!removed.size) {
+    const p = document.createElement('p');
+    p.className = 'trayEmpty';
+    p.textContent = 'Click any part of the watch to lift it out. It will wait here until you click it again.';
+    list.append(p);
+    return;
+  }
+  for (const [part, src] of [...removed].reverse()) {
+    const b = document.createElement('button');
+    b.className = 'trayItem';
+    b.title = `Put the ${PARTS[part].name.toLowerCase()} back`;
+    const img = document.createElement('img');
+    img.src = src; img.alt = '';
+    const span = document.createElement('span');
+    span.textContent = PARTS[part].name;
+    b.append(img, span);
+    b.addEventListener('click', () => restorePart(part));
+    list.append(b);
+  }
+}
+function setRemoveMode(on) {
+  removeMode = on;
+  $('removeBtn').setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('removing', on);
+  renderTray();
+  resize();
+  if (on) flash('Take-apart mode: click parts to remove them. Click them in the tray to put them back.');
+}
+
 // ---------- Picking ----------
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -168,7 +263,7 @@ function pickAt(x, y) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hits = ray.intersectObjects(watch.pick, false);
+  const hits = ray.intersectObjects(watch.pick, false).filter((h) => h.object.visible);
   for (let i = 0; i < hits.length; i++) {
     const part = hits[i].object.userData.part;
     if (part === 'crystal' && explode < 0.4 && i < hits.length - 1) continue;
@@ -224,8 +319,8 @@ function endPointer(e) {
       lastClick = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
       if (dbl) { focusOn(e.clientX, e.clientY); drag = null; return; }
       const part = pickAt(e.clientX, e.clientY);
-      select(part);
-      if (part) act(part);
+      if (removeMode) { if (part) removePart(part); }
+      else { select(part); if (part) act(part); }
     }
   }
   drag = null;
@@ -289,7 +384,7 @@ function focusOn(x, y) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(watch.pick, false).find((h) => (h.object.userData.part !== 'crystal' || explode > 0.4) && !watch.isGhost(h.object.userData.part));
+  const hit = ray.intersectObjects(watch.pick, false).find((h) => h.object.visible && (h.object.userData.part !== 'crystal' || explode > 0.4) && !watch.isGhost(h.object.userData.part));
   if (!hit) return;
   setFocusWorld(layerOf(hit.object), hit.point);
   setZoom(Math.min(zoomT, 0.14));
@@ -334,6 +429,9 @@ $('lumeBtn').addEventListener('click', () => {
   const k = lume ? 0.06 : 1;
   key.intensity = 1.6 * k; rim.intensity = 0.9 * k; fill.intensity = 0.35 * k; loupe.intensity = 1.3 * k;
 });
+$('removeBtn').addEventListener('click', () => setRemoveMode(!removeMode));
+$('restoreAll').addEventListener('click', () => { removed.clear(); applyRemoved(); renderTray(); });
+$('trayDone').addEventListener('click', () => setRemoveMode(false));
 $('ghostBtn').addEventListener('click', () => {
   ghost = !ghost;
   $('ghostBtn').setAttribute('aria-pressed', String(ghost));
@@ -349,6 +447,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, button') && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.key === ' ') { e.preventDefault(); startStop(); }
   else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 't' || e.key === 'T') setRemoveMode(!removeMode);
   else if (e.key === 'x' || e.key === 'X') $('ghostBtn').click();
   else if (e.key === 'e' || e.key === 'E') setExplode(explodeT > 0.5 ? 0 : 1);
   else if (e.key === 'ArrowLeft') { autoPose = false; rotateBy(-20, 0); }
@@ -366,7 +465,8 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const side = w > 900 ? $('panel').offsetWidth + 16 : 0;
-  const bottom = w <= 900 ? Math.min($('panel').offsetHeight, h * 0.5) : 0;
+  const tray = $('tray').hidden ? 0 : $('tray').offsetHeight + 16;
+  const bottom = (w <= 900 ? Math.min($('panel').offsetHeight, h * 0.5) : 0) + tray;
   stageFrac = (h - bottom - 60) / h;
   camera.setViewOffset(w, h, side / 2, (bottom - 50) / 2 * (bottom ? 1 : 0), w, h);
   camera.updateProjectionMatrix();
